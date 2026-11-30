@@ -200,9 +200,13 @@ Każdy odczyt i zapis własnej sesji używa Bearer. Odświeżenie strony odzysku
 wyłącznie tę sesję. Reset usuwa własny rekord przez DELETE i pozwala świadomie
 porzucić niepotwierdzoną próbę tworzenia.
 
-Próba create zapisuje klucz i parametry przed wysłaniem. Kolejne świadome
-kliknięcie może powtórzyć ją przez maksymalnie 60 sekund z tym samym kluczem.
-Zmiana parametrów, epoch lub przekroczenie czasu wymaga Reset.
+Próba create zapisuje klucz i parametry przed wysłaniem. Po ostatecznym
+odrzuceniu (400/422, `BACKEND_EPOCH_MISMATCH`, `CREATION_GONE`) sesja na pewno nie
+powstała, więc klient porzuca klucz – można poprawić dane i rozpocząć sesję bez
+Reset (BUG-UI-02, #125). Wynik niepewny (brak odpowiedzi, timeout, 5xx, 429/403)
+zachowuje klucz: kolejne świadome kliknięcie powtarza próbę przez maksymalnie
+60 sekund z tym samym kluczem, więc backend nie utworzy drugiej sesji. Zmiana
+parametrów, epoch lub przekroczenie czasu po niepewnym wyniku wymaga Reset.
 Błąd startu zachowuje poświadczenie, umożliwiając ponowienie albo usunięcie.
 
 Żądania mają timeout i AbortController. Reset/nowa operacja zwiększa numer

@@ -90,16 +90,16 @@ describe('formularz DH', () => {
   })
 })
 
-describe('znane defekty (it.fails — po naprawie zamienić na it)', () => {
-  // BUG-UI-02: ostateczne odrzucenie tworzenia (422) zostawia klucz próby w sessionStorage,
-  // więc poprawione parametry dają „Poprzednia próba utworzenia wymaga porzucenia…”.
-  it.fails('BUG-UI-02: po 422 nie zostaje zapisana próba tworzenia', async () => {
+describe('naprawione defekty', () => {
+  // BUG-UI-02 (naprawione w #125): ostateczne odrzucenie tworzenia (422) zostawiało klucz próby
+  // w sessionStorage, więc poprawione parametry dawały „Poprzednia próba utworzenia wymaga porzucenia…”.
+  it('BUG-UI-02: po 422 nie zostaje zapisana próba tworzenia', async () => {
     await expect(startDhSession({ prime: 24, generator: 5 }, 'normal')).rejects.toThrow(
       'Parametr p musi być liczbą pierwszą.')
     expect(pendingCreation()).toBeNull()
   })
 
-  it.fails('BUG-UI-02: poprawione p po 422 tworzy sesję bez Reset', async () => {
+  it('BUG-UI-02: poprawione p po 422 tworzy sesję bez Reset', async () => {
     await expect(startDhSession({ prime: 24, generator: 5 }, 'normal')).rejects.toThrow()
     await expect(startDhSession({ prime: 23, generator: 5 }, 'normal')).rejects.not.toThrow(
       'Poprzednia próba utworzenia wymaga porzucenia')

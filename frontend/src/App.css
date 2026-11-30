@@ -588,11 +588,14 @@ details[open] > .dh-collapsible-header {
   --party-color: var(--color-bob);
 }
 
-/* Wzór w wyniku w jednej linii; na wąskim ekranie przewija się zamiast łamać */
+/* Wzór w wyniku: na wąskim ekranie łamie się między równościami (#125) – wcześniej
+   przewijał się w poziomie, a bez widocznego paska wyglądał na ucięty */
 .dh-result-formula {
-  overflow-x: auto;
-  white-space: nowrap;
   overflow-wrap: normal;
+}
+
+.dh-nowrap {
+  white-space: nowrap;
 }
 
 /* Wybór scenariusza DH i trybu RSA: radio w ramce, na wąskim ekranie jedno pod drugim */

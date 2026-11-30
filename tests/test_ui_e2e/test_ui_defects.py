@@ -36,13 +36,12 @@ def test_bug_ui_01_diagnostics_checkbox_layout(page, width):
 
 
 @pytest.mark.widths(390, 1440)
-@pytest.mark.xfail(strict=True, reason="BUG-UI-02: odrzucona próba tworzenia blokuje kolejną do Reset")
 def test_bug_ui_02_rejected_create_blocks_next_attempt(page, width):
-    """1. DH, wpisz p = 24 (nie jest pierwsza — sprawdza ją backend), kliknij „Rozpocznij sesję”.
+    """Regresja BUG-UI-02 (naprawione w #125).
+    1. DH, wpisz p = 24 (nie jest pierwsza — sprawdza ją backend), kliknij „Rozpocznij sesję”.
     2. Pojawia się „Parametr p musi być liczbą pierwszą.” — popraw p na 23 i kliknij ponownie.
-    Oczekiwane: nowa sesja startuje. Faktycznie: „Poprzednia próba utworzenia wymaga porzucenia.
-    Kliknij Reset…”. Przyczyna: `startDhSession` (api.ts) zapisuje `radh.dh.v2.creation` przed
-    POST i nie usuwa go po ostatecznym odrzuceniu 4xx (422/409), więc inne parametry = konflikt."""
+    Oczekiwane: nowa sesja startuje bez Reset. Przed poprawką `startDhSession` (api.ts) zostawiał
+    `radh.dh.v2.creation` po ostatecznym odrzuceniu 422, więc inne parametry dawały konflikt."""
     page.tab("dh")
     page.fill("prime", "24")
     page.click(page.button("Rozpocznij sesję"))
