@@ -357,10 +357,19 @@ export async function startDhSession(
     pending = { key: newCreationKey(), epoch: nodes.backendEpoch, createdAt: Date.now(), params: body }
     savePendingCreation(pending, scenario)
   }
-  const result = await requestJson('POST', DH_SESSIONS_URL, body, {
-    signal, epoch: pending.epoch,
-    headers: { 'Idempotency-Key': pending.key, 'X-Backend-Epoch': pending.epoch },
-  }) as { session?: unknown; session_token?: unknown } | null
+  let result: { session?: unknown; session_token?: unknown } | null
+  try {
+    result = await requestJson('POST', DH_SESSIONS_URL, body, {
+      signal, epoch: pending.epoch,
+      headers: { 'Idempotency-Key': pending.key, 'X-Backend-Epoch': pending.epoch },
+    }) as { session?: unknown; session_token?: unknown } | null
+  } catch (error) {
+    // BUG-UI-02 (#125): po ostatecznym odrzuceniu ta próba na pewno nie utworzyła sesji,
+    // więc jej klucz można porzucić – poprawione dane wyślemy jako nową próbę, bez Resetu.
+    // Przy niepewnym wyniku klucz zostaje, żeby ponowienie nie utworzyło drugiej sesji.
+    if (finalCreateRejection(error)) forgetPendingCreation(pending.key, scenario)
+    throw error
+  }
   const session = toDhSession({ ...(result?.session as object), events: [] })
   if (typeof result?.session_token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(result.session_token) ||
       session.epoch !== pending.epoch || session.scenario !== scenario) throw unexpectedFormat()
@@ -369,6 +378,19 @@ export async function startDhSession(
   forgetPendingCreation(pending.key, scenario)
   // Przy błędzie startu zachowujemy ID/token do wznowienia albo usunięcia.
   return resumeDhSession(session.id, signal)
+}
+
+// Czy odrzucenie create jest ostateczne (backend/MULTI_SESSION.md, coordinator.create):
+// – 400/422: walidacja żądania; to samo ciało z tym samym kluczem zawsze da ten sam wynik,
+//   a gdyby pierwsza próba utworzyła sesję, ponowienie zwróciłoby jej 201;
+// – BACKEND_EPOCH_MISMATCH: backend uruchomiono od nowa, poprzednich sesji już nie ma;
+// – CREATION_GONE: sesję z tej próby usunięto.
+// Brak odpowiedzi, timeout, 5xx oraz 429/403 z limitera to wynik niepewny: pierwsza
+// próba mogła utworzyć sesję, a odrzucone zostało dopiero jej ponowienie.
+function finalCreateRejection(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false
+  if (error.status === 400 || error.status === 422) return true
+  return error.code === 'BACKEND_EPOCH_MISMATCH' || error.code === 'CREATION_GONE'
 }
 
 function credentialFor(id: string): SessionCredential {

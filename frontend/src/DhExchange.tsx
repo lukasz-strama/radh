@@ -1299,9 +1299,20 @@ function SessionResult({ session }: { session: DhSession }) {
             Obie strony doszły do tej samej liczby, choć żadna nie poznała klucza
             prywatnego drugiej:
           </p>
+          {/* Łamie się tylko między równościami – na wąskim ekranie bez przewijania. */}
           <p className="formula dh-result-formula">
-            B<sup>a</sup> = (g<sup>b</sup>)<sup>a</sup> = g<sup>ab</sup> = (g<sup>a</sup>)
-            <sup>b</sup> = A<sup>b</sup> (mod p)
+            <span className="dh-nowrap">
+              B<sup>a</sup> = (g<sup>b</sup>)<sup>a</sup>
+            </span>{' '}
+            <span className="dh-nowrap">
+              = g<sup>ab</sup>
+            </span>{' '}
+            <span className="dh-nowrap">
+              = (g<sup>a</sup>)<sup>b</sup>
+            </span>{' '}
+            <span className="dh-nowrap">
+              = A<sup>b</sup> (mod p)
+            </span>
           </p>
         </>
       )}

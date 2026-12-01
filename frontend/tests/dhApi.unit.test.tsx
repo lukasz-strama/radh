@@ -105,6 +105,39 @@ describe('API v2', () => {
     expect(fetchMock.mock.calls[3][1].headers['Idempotency-Key']).toBe(key)
   })
 
+  // BUG-UI-02 (#125): ostateczne odrzucenie porzuca klucz próby, niepewny wynik go zachowuje.
+  it.each([
+    ['INVALID_PRIME', 422],
+    ['INVALID_REQUEST', 400],
+    ['BACKEND_EPOCH_MISMATCH', 409],
+    ['CREATION_GONE', 410],
+  ])('po ostatecznym odrzuceniu %s (%i) porzuca próbę tworzenia', async (code, status) => {
+    fetchMock.mockResolvedValueOnce(nodes())
+      .mockResolvedValueOnce(response({ error: { code, message: 'Odrzucone.' } }, status))
+    await expect(startDhSession({ prime: 23, generator: 5 }, 'normal')).rejects.toMatchObject({ code })
+    expect(pendingCreation()).toBeNull()
+  })
+
+  it.each([
+    ['RATE_LIMITED', 429],
+    ['SESSION_CAPACITY', 503],
+    ['INTERNAL_ERROR', 500],
+    ['ORIGIN_FORBIDDEN', 403],
+  ])('po niepewnym wyniku %s (%i) zachowuje klucz do ponowienia', async (code, status) => {
+    fetchMock.mockResolvedValueOnce(nodes())
+      .mockResolvedValueOnce(response({ error: { code, message: 'Nie można wykonać operacji.' } }, status))
+    await expect(startDhSession({ prime: 23, generator: 5 }, 'normal')).rejects.toMatchObject({ code })
+    const key = pendingCreation()?.key
+    expect(key).toBeTruthy()
+    // Ponowienie idzie z tym samym kluczem, więc backend zwróci ewentualnie już utworzoną sesję.
+    fetchMock.mockResolvedValueOnce(nodes())
+      .mockResolvedValueOnce(response({ session: session('created'), session_token: token }, 201))
+      .mockResolvedValueOnce(response(session()))
+    await startDhSession({ prime: 23, generator: 5 }, 'normal')
+    expect(fetchMock.mock.calls[3][1].headers['Idempotency-Key']).toBe(key)
+    expect(pendingCreation()).toBeNull()
+  })
+
   it.each(['expired', 'changed-epoch', 'changed-params'])('nie powtarza create po %s', async (reason) => {
     savePendingCreation({
       key: 'k'.repeat(43), epoch: reason === 'changed-epoch' ? 'f'.repeat(32) : epoch,
