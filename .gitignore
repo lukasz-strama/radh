@@ -776,6 +776,7 @@ $RECYCLE.BIN/
 .env
 .env.*
 !.env.example
+!.env.staging.example
 
 # Private keys
 *.pem
@@ -790,5 +791,6 @@ playwright-report/
 test-results/
 # Lokalne poświadczenia Compose, nigdy w Git.
 /.local/secrets/
+/.local/tls/
 
 frontend/e2e-artifacts/

@@ -1,0 +1,18 @@
+# Zmień wartości na dedykowanej VM przed zastosowaniem. Przykład bez SSH.
+define staging_nic = "enp1s0"
+define staging_ip = 192.168.56.20
+define client_net = 192.168.56.0/24
+
+add table inet radh_staging
+flush table inet radh_staging
+table inet radh_staging {
+    chain before_docker_dnat {
+        type filter hook prerouting priority -150; policy accept;
+        iifname != "lo" iifname != $staging_nic ip daddr $staging_ip counter drop
+        iifname $staging_nic ct state established,related accept
+        iifname $staging_nic ip daddr $staging_ip ip saddr $client_net tcp dport { 80, 443 } counter accept
+        # Opcjonalnie zastąp przykładowy adres adresem administracyjnym.
+        # iifname $staging_nic ip daddr $staging_ip ip saddr 192.168.56.10/32 tcp dport 22 counter accept
+        iifname $staging_nic counter drop
+    }
+}

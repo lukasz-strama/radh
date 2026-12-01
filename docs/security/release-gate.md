@@ -13,6 +13,10 @@ izolowana próba 100 retry w G05 jawnie podnosi wyłącznie testowe limity creat
 (opis poniżej), nie konfigurację publikacji. Testy wyłącznie na
 lokalnym lub jawnie autoryzowanym stagingu, bez atakowania publicznych usług.
 
+Procedura #119 określa materiał dowodowy G11 i G12 z dedykowanej VM oraz
+niezależnego klienta. Odbiór QA #127/#128 i odbiór publicznej infrastruktury
+wymagają osobnych wyników. [Weryfikacja lokalnego stagingu](../architecture/staging.md#weryfikacja-z-niezależnego-klienta)
+
 ## Kryteria obowiązkowe — bez wyjątków dla podstawowych kontroli
 
 | Gate | Mierzalny warunek odbioru | Dowód | Właściciel / zależność |

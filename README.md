@@ -34,6 +34,11 @@ Zacznij w katalogu głównym sklonowanego repozytorium `radh`.
 
 ## Cały system przez Docker Compose v2 (Fedora Linux, lokalnie)
 
+Wariant stagingowy uruchamia te same pięć usług na dedykowanej VM i udostępnia
+`https://radh.test` w kontrolowanej sieci prywatnej. Instrukcja obejmuje
+konfigurację VM, firewall, lokalne CA, uruchomienie i próby z klienta.
+[Lokalny staging z HTTPS](docs/architecture/staging.md)
+
 Wymagany rootful Docker Engine z działającym `sudo docker compose` i Python 3.11+.
 Z katalogu repozytorium:
 

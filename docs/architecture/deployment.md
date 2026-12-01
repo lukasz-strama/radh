@@ -6,6 +6,11 @@ nie dostarcza publicznego TLS, pełnego release gate ani niezależnego odbioru Q
 Kontrakt: [multi-session.md](multi-session.md), [STRIDE](../security/threat-model.md),
 [gate](../security/release-gate.md), [wyniki](verification.md).
 
+Staging #119 rozszerza ten sam Compose o HTTPS dla `radh.test` na
+dedykowanej VM w sieci prywatnej. Instrukcja zawiera konfigurację firewalla
+przed DNAT, lokalne CA, odnowienie oraz zbieranie dowodów G11 i G12.
+[Instrukcja stagingu](staging.md)
+
 ## Skład i granice zaufania
 
 ```mermaid

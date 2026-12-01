@@ -1,4 +1,25 @@
-# Weryfikacja integracji Compose v2 — #87
+# Weryfikacja wdrożenia RADH
+
+## Staging HTTPS — #119
+
+Próby wykonano 2026-12-01 na Fedora 44 (x86_64), Compose 5.6.0 i OpenSSL
+3.5.9. Baza implementacji to `f6ab2dd` z `main`. Raport PR wskazuje
+SHA sprawdzanej implementacji. Publiczna beta pozostaje NO-GO.
+
+| Próba | Wynik w środowisku autora |
+| --- | --- |
+| Model JSON Compose lokalnego, LAN i stagingu | PASS. Staging publikuje wyłącznie TCP 80/443 na wskazanym IPv4. Pięć usług ma sondy, a backend i węzły nie publikują portów. |
+| Allowlista, nadpisanie XFF i schemat z proxy | PASS porównania konfiguracji po wydzieleniu wspólnego pliku tras. |
+| OpenSSL i pytest dla TLS | PASS. Sprawdzono rzeczywisty SAN i łańcuch, odrzucenie obcej nazwy, zachowanie CA po odnowieniu, krótki okres ważności i politykę zaufania klienta smoke. |
+| Build obrazów, `nginx -t`, start i healthchecki | NOT RUN. Polecenia Build i `run ... -t` zatrzymał brak dostępu do `docker.sock`. |
+| Walidacja nftables i porty z niezależnego klienta | NOT RUN. Środowisko blokowało Netlink i nie udostępniało odrębnej VM ani klienta. |
+| Handshake na Nginx, redirect, HSTS, odnowienie działającego endpointu i laboratoria | NOT RUN. Wymagają uruchomienia stagingu. |
+
+Operator zbiera materiał G11 i G12 na VM. Niezależny reviewer odtwarza
+próby #127/#128. Wyniki lokalne stanowią materiał do odbioru stagingu.
+[Polecenia i oczekiwane wyniki](staging.md#weryfikacja-z-niezależnego-klienta)
+
+## Integracja Compose v2 — #87
 
 Data: 2026-11-19. Gałąź chore/87-compose-multi-session, baza
 origin/feat/70-multi-session-ui = 5ca0454 (z #82, #85 i #86).
