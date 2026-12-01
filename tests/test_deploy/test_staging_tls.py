@@ -43,6 +43,34 @@ def test_san_chain_and_hsts_default(tls):
     assert staging_tls.check_expiry(tls) == 0
 
 
+def test_certificate_passes_strict_smoke_handshake(tls):
+    ca = tls / "ca.crt"
+    pem = tls / "server" / "server.pem"
+    context = smoke.Client("https://radh.test", ca, "192.168.56.20").tls_context
+    context.verify_flags |= ssl.VERIFY_X509_STRICT
+    server_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server_context.load_cert_chain(pem)
+    client_in, client_out, server_in, server_out = (ssl.MemoryBIO() for _ in range(4))
+    client = context.wrap_bio(client_in, client_out, server_hostname="radh.test")
+    server = server_context.wrap_bio(server_in, server_out, server_side=True)
+    pending = {client, server}
+    for _ in range(20):
+        for peer, source, target in ((client, client_out, server_in), (server, server_out, client_in)):
+            if peer in pending:
+                try:
+                    peer.do_handshake()
+                except ssl.SSLWantReadError:
+                    pass
+                else:
+                    pending.remove(peer)
+            if source.pending:
+                target.write(source.read())
+        if not pending:
+            break
+    assert not pending
+    assert client.getpeercert()["subjectAltName"] == (("DNS", "radh.test"),)
+
+
 def test_init_renew_and_expiry(tls, tmp_path, monkeypatch, capsys):
     directory = tmp_path / "tls"
     directory.mkdir(mode=0o700)

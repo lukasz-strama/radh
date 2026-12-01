@@ -250,6 +250,10 @@ pozostać taki sam, numer seryjny certyfikatu ma się zmienić, a dotychczasowy
 klient ma nadal ufać HTTPS. Wyniki wersji TLS, redirectu, HSTS, odnowienia
 i progu ważności stanowią lokalny materiał dowodowy G12.
 
+Dla certyfikatu wystawionego starszą wersją skryptu błąd ścisłej weryfikacji
+Python `Missing Authority Key Identifier` rozwiązuje `renew` z nowej wersji.
+Odnowiony certyfikat ma jawne AKI i SKI oraz korzysta z istniejącego CA.
+
 ```sh
 sudo openssl x509 -in .local/tls/ca.crt -noout -fingerprint -sha256
 sudo python3 deploy/staging_tls.py renew

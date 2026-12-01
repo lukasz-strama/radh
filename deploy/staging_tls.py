@@ -64,7 +64,7 @@ def publish(path: Path, data: bytes, mode: int, web_gid: int | None = None) -> N
 
 def verify(directory: Path, certificate: Path) -> None:
     openssl("verify", "-CAfile", str(directory / "ca.crt"), "-no-CApath", "-no-CAstore",
-            "-purpose", "sslserver", "-verify_hostname", HOSTNAME, str(certificate))
+            "-x509_strict", "-purpose", "sslserver", "-verify_hostname", HOSTNAME, str(certificate))
 
 
 def create_ca(directory: Path, temporary: Path) -> None:
@@ -73,6 +73,7 @@ def create_ca(directory: Path, temporary: Path) -> None:
             "-days", "3650", "-set_serial", serial(), "-subj", "/CN=RADH Staging Local CA",
             "-addext", "basicConstraints=critical,CA:TRUE,pathlen:0",
             "-addext", "keyUsage=critical,keyCertSign,cRLSign",
+            "-addext", "subjectKeyIdentifier=hash",
             "-keyout", str(key), "-out", str(cert))
     publish(directory / "ca.key", key.read_bytes(), 0o600)
     publish(directory / "ca.crt", cert.read_bytes(), 0o644)
@@ -83,7 +84,8 @@ def issue_certificate(directory: Path, temporary: Path, web_gid: int) -> None:
     request, cert, extensions = (temporary / name for name in ("server.csr", "server.crt", "extensions.cnf"))
     extensions.write_text(
         f"subjectAltName=DNS:{HOSTNAME}\nbasicConstraints=critical,CA:FALSE\n"
-        "keyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n",
+        "keyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n"
+        "subjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n",
         encoding="ascii",
     )
     openssl("req", "-new", "-newkey", "rsa:2048", "-noenc", "-sha256",
