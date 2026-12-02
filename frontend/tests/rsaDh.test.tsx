@@ -263,6 +263,22 @@ describe('zakładka RSA + DH', () => {
     expect(mallory.textContent).toContain('A = 8')
     expect(mallory.textContent).toContain('Y = gy mod p = 15')
 
+    // Przepływ (#126): obie podmiany dostarczone, ale nieprzyjęte.
+    const flow = screen.getByRole('region', { name: 'Przepływ wartości' })
+    expect(within(flow).getAllByRole('listitem').map((row) => row.textContent)).toEqual([
+      'AliceA = 8⟶przechwyconaMalloryY = 15⟶nieprzyjętaBob',
+      'BobB = 19⟶przechwyconaMalloryX = 4⟶nieprzyjętaAlice',
+    ])
+    // Transkrypt T każdej strony z jej widoku: własna wartość i ta, którą dostała.
+    const transcripts = Array.from(document.querySelectorAll('.dh-transcript'), (pre) => pre.textContent)
+    expect(transcripts[0]).toContain('signer=alice\nprime=23\ngenerator=5\nalice_public=8\nbob_public=4')
+    expect(transcripts[1]).toContain('signer=bob\nprime=23\ngenerator=5\nalice_public=15\nbob_public=19')
+    expect(transcripts[0]).toContain('alice_rsa_n=3233\nalice_rsa_e=17\nbob_rsa_n=4757\nbob_rsa_e=7')
+    // Wzory podpisu w wyjaśnieniu do rozwinięcia.
+    const explain = screen.getByRole('region', { name: 'Jak podpisy chronią wymianę' })
+    expect(explain.textContent).toContain('h = int(SHA-256(T)) mod n')
+    expect(explain.textContent).toContain('pełny skrót SHA-256')
+
     expect(screen.getAllByText(/niezaakceptowany: podpis partnera się nie zgadza/)).toHaveLength(2)
     expect(screen.getByText(/Podpis odrzucony – wymiana przerwana/)).toBeTruthy()
     expect(screen.queryByRole('heading', { name: /Sekrety/ })).toBeNull()

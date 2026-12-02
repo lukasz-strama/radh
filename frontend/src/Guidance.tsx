@@ -56,7 +56,9 @@ export function BetaBanner() {
   return (
     <aside className="beta-banner" aria-label="Wersja beta">
       <p className="beta-banner-line">
-        <strong>Wersja beta</strong> · edukacyjne, 32-bitowe, nie do rzeczywistych danych.{' '}
+        <span>
+          <strong>Wersja beta</strong> · edukacyjne, 32-bitowe, nie do rzeczywistych danych.
+        </span>
         <a href={ISSUES_URL} target="_blank" rel="noreferrer">
           Zgłoś błąd
         </a>
