@@ -362,45 +362,72 @@
 /* Alice | kanał | Bob; na wąskim ekranie wszystko jedno pod drugim */
 .dh-parties {
   display: grid;
-  grid-template-columns: 1fr 120px 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
 }
 
-/* Kanał: przerywana linia z podpisem, poziomo między panelami */
-.dh-channel {
-  position: relative;
+/* Przepływ wartości: wiersz na kierunek, strzałki z wartością i stanem (#126) */
+.dh-flow {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
   gap: var(--space-2);
 }
 
-.dh-channel::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 0;
-  right: 0;
-  border-top: var(--border-thick) dashed var(--color-border);
+.dh-flow-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-/* Podpis nad linią, żeby jej nie zasłaniał */
-.dh-channel-label {
-  position: relative;
-  transform: translateY(-0.9em);
-  padding: 2px var(--space-1);
-  font-size: var(--text-xs);
+.dh-flow-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-thin) solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.dh-flow-party {
+  font-weight: bold;
+  color: var(--party-color);
+}
+
+.dh-role--mallory {
+  --party-color: var(--color-mallory);
+}
+
+.dh-flow-hop {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-1);
+}
+
+.dh-flow-hop .formula {
+  font-size: var(--text-sm);
+}
+
+.dh-flow-arrow {
   color: var(--color-muted);
-  text-align: center;
-  background: var(--color-bg);
+}
+
+/* Podmiana Mallory w jej kolorze */
+.dh-flow-hop--fake .formula,
+.dh-flow-hop--fake .dh-flow-arrow {
+  color: var(--color-mallory);
 }
 
 /* Zależy od szerokości wizualizacji, nie całego okna */
 @container (max-width: 480px) {
   /* Panele uczestników stoją jeden pod drugim, więc wynik byłby daleko w dole.
      Na wąskim ekranie najpierw stan i werdykt, potem szczegóły. */
-  .dh-scene > .dh-parties {
+  .dh-scene > .dh-parties,
+  .dh-scene > .dh-flow {
     order: 1;
   }
 
@@ -418,25 +445,6 @@
 
   .dh-parties {
     grid-template-columns: 1fr;
-  }
-
-  .dh-channel {
-    min-height: 80px;
-  }
-
-  /* W pionie podpis leży na linii */
-  .dh-channel-label {
-    transform: none;
-  }
-
-  /* Linia kanału pionowo */
-  .dh-channel::before {
-    top: 0;
-    bottom: 0;
-    left: 50%;
-    right: auto;
-    border-top: none;
-    border-left: var(--border-thick) dashed var(--color-border);
   }
 }
 

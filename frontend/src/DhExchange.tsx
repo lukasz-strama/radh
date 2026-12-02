@@ -631,18 +631,14 @@ function DhExchangeView({ scenario }: { scenario: DhScenario }) {
               rejected={session ? signatureRejected(session) : false}
             />
 
-            {/* Środek: przy zwykłej wymianie wiadomości idą przez koordynatora,
-                przy ataku przechwytuje je Mallory. */}
-            {shownMode === 'mitm' ? (
+            {/* Przy ataku między Alice a Bobem stoi Mallory; trasę wiadomości pokazuje
+                „Przepływ wartości” pod panelami. */}
+            {shownMode === 'mitm' && (
               <MalloryPanel
                 mallory={session?.mallory ?? undefined}
                 completed={session?.status === 'completed'}
                 nodes={nodes}
               />
-            ) : (
-              <div className="dh-channel">
-                <span className="dh-channel-label">koordynator</span>
-              </div>
             )}
 
             <NodePanel
@@ -654,6 +650,8 @@ function DhExchangeView({ scenario }: { scenario: DhScenario }) {
               rejected={session ? signatureRejected(session) : false}
             />
           </div>
+
+          <ValueFlow session={session ?? undefined} mode={shownMode} />
 
           {authenticated ? <TrustExplanation /> : shownMode === 'mitm' && <MitmExplanation />}
 
@@ -1107,6 +1105,106 @@ function MitmExplanation() {
         podstawione X i Y nie miałyby ważnego podpisu Boba ani Alice.
       </p>
     </section>
+  )
+}
+
+// Etap trasy wartości publicznej. Przyjęta = po ACK odbiorcy; dostarczona = w jego kolejce,
+// jeszcze nieprzyjęta (w RSA + DH po odrzuceniu podpisu już nie zostanie przyjęta).
+type HopStatus = 'waiting' | 'sent' | 'intercepted' | 'delivered' | 'accepted' | 'rejected'
+
+const HOP_STATUS: Record<HopStatus, { label: string; tone: Tone }> = {
+  waiting: { label: 'czeka', tone: 'neutral' },
+  sent: { label: 'wysłana', tone: 'neutral' },
+  intercepted: { label: 'przechwycona', tone: 'error' },
+  delivered: { label: 'dostarczona', tone: 'neutral' },
+  accepted: { label: 'przyjęta', tone: 'ok' },
+  rejected: { label: 'nieprzyjęta', tone: 'error' },
+}
+
+// Stan wartości u odbiorcy, wyłącznie z danych API.
+function arrival(node: DhNode | undefined, rejected: boolean, sent: boolean): HopStatus {
+  if (node?.receivedValue !== undefined) return 'accepted'
+  if (node?.deliveredValue !== undefined) return rejected ? 'rejected' : 'delivered'
+  return sent ? 'sent' : 'waiting'
+}
+
+// Przepływ wartości publicznych (#126): skąd dokąd idzie A i B, co podmienia Mallory i w jakim
+// stanie jest każda wartość. Bez sesji ta sama trasa z „?” pokazuje, czego się spodziewać.
+function ValueFlow({ session, mode }: { session: DhSession | undefined; mode: DhMode }) {
+  const { id } = useScenario()
+  const rejected = session ? signatureRejected(session) : false
+  return (
+    <section className="dh-flow" aria-labelledby={id('dh-flow-title')}>
+      <h2 id={id('dh-flow-title')}>Przepływ wartości</h2>
+      <ol className="dh-flow-rows">
+        {(['alice', 'bob'] as const).map((sender) => {
+          const receiver = ROLES[sender].other
+          const sent = session?.nodes[sender].publicValue
+          const target = session?.nodes[receiver]
+          if (mode === 'mitm') {
+            const interception = session?.mallory?.interceptions.find((i) => i.originalSender === sender)
+            const original = interception?.originalValue ?? sent
+            const substituted = interception?.deliveredValue ?? undefined
+            const first: HopStatus = original === undefined ? 'waiting' : 'intercepted'
+            return (
+              <li className="dh-flow-row" key={sender}>
+                <FlowParty role={sender} />
+                <FlowHop label={ROLES[sender].pub} value={original} status={first} />
+                <FlowParty role="mallory" />
+                <FlowHop
+                  label={ROLES[receiver].fake}
+                  value={substituted}
+                  status={arrival(target, rejected, substituted !== undefined)}
+                  substituted
+                />
+                <FlowParty role={receiver} />
+              </li>
+            )
+          }
+          return (
+            <li className="dh-flow-row" key={sender}>
+              <FlowParty role={sender} />
+              <FlowHop
+                label={ROLES[sender].pub}
+                value={sent}
+                status={arrival(target, rejected, sent !== undefined)}
+              />
+              <FlowParty role={receiver} />
+            </li>
+          )
+        })}
+      </ol>
+    </section>
+  )
+}
+
+function FlowParty({ role }: { role: NodeRole }) {
+  return <span className={`dh-flow-party dh-role--${role}`}>{NODE_NAME[role].name}</span>
+}
+
+// Strzałka z wartością nad nią i stanem pod nią. substituted: wartość podmieniona przez Mallory.
+function FlowHop({
+  label,
+  value,
+  status,
+  substituted = false,
+}: {
+  label: string
+  value: number | undefined
+  status: HopStatus
+  substituted?: boolean
+}) {
+  const badge = HOP_STATUS[status]
+  return (
+    <span className={`dh-flow-hop${substituted ? ' dh-flow-hop--fake' : ''}`}>
+      <span className="formula">
+        {label} = {value ?? '?'}
+      </span>
+      <span className="dh-flow-arrow" aria-hidden="true">
+        ⟶
+      </span>
+      <Badge tone={badge.tone}>{badge.label}</Badge>
+    </span>
   )
 }
 
