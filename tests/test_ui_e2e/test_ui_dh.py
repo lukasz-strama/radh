@@ -53,8 +53,8 @@ def test_dh_normal_full_scenario(page, width):
     assert page.session_badges() == ["Zwykła wymiana", "sesja zakończona"]
     assert "Sekrety zgodne" in page.text(".dh-result")
     assert log_count(page) == 7
-    # Przepływ wartości (#126): A i B dotarły do partnera i zostały przyjęte.
-    flow = page.text(".dh-flow")
+    # Strzałki na schemacie (#126): A i B dotarły do partnera i zostały przyjęte.
+    flow = page.js("return [...document.querySelectorAll('#view-dh .dh-hop')].map(e=>e.textContent).join(' | ')")
     assert f"A = {alice['Wartość publiczna']}" in flow and f"B = {bob['Wartość publiczna']}" in flow
     assert flow.count("przyjęta") == 2
     # Sekrety prywatne nigdy nie trafiają do przeglądarki.

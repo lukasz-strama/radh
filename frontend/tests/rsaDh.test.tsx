@@ -263,11 +263,12 @@ describe('zakładka RSA + DH', () => {
     expect(mallory.textContent).toContain('A = 8')
     expect(mallory.textContent).toContain('Y = gy mod p = 15')
 
-    // Przepływ (#126): obie podmiany dostarczone, ale nieprzyjęte.
-    const flow = screen.getByRole('region', { name: 'Przepływ wartości' })
-    expect(within(flow).getAllByRole('listitem').map((row) => row.textContent)).toEqual([
-      'AliceA = 8⟶przechwyconaMalloryY = 15⟶nieprzyjętaBob',
-      'BobB = 19⟶przechwyconaMalloryX = 4⟶nieprzyjętaAlice',
+    // Strzałki na schemacie (#126): obie podmiany dostarczone, ale nieprzyjęte.
+    expect(Array.from(document.querySelectorAll('.dh-hop'), (hop) => hop.textContent)).toEqual([
+      'Od Alice do Mallory: A = 8⟶przechwycona',
+      'Od Mallory do Alice: X = 4⟵nieprzyjęta',
+      'Od Mallory do Boba: Y = 15⟶nieprzyjęta',
+      'Od Boba do Mallory: B = 19⟵przechwycona',
     ])
     // Transkrypt T każdej strony z jej widoku: własna wartość i ta, którą dostała.
     const transcripts = Array.from(document.querySelectorAll('.dh-transcript'), (pre) => pre.textContent)

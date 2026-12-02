@@ -1,5 +1,7 @@
 .app {
-  max-width: 1100px;
+  /* Szerzej niż wcześniej (1100 px), żeby w MITM między panelami zmieściły się kanały
+     ze strzałkami, a Alice, Mallory i Bob zachowali dotychczasową szerokość (#126). */
+  max-width: 1280px;
   margin: var(--space-6) auto;
 }
 
@@ -370,72 +372,80 @@
 /* Alice | kanał | Bob; na wąskim ekranie wszystko jedno pod drugim */
 .dh-parties {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   gap: var(--space-2);
 }
 
-/* Przepływ wartości: wiersz na kierunek, strzałki z wartością i stanem (#126) */
-.dh-flow {
+/* Kanał między panelami (#126): dwie strzałki w przeciwnych kierunkach, nad każdą
+   wartość, pod nią stan. Na wąskim widoku panele stoją jeden pod drugim, a strzałki
+   obracają się w pionie (⟶ w dół, ⟵ w górę). */
+.dh-link {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-4);
 }
 
-.dh-flow-rows {
+.dh-hop {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.dh-flow-row {
-  display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1) var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border: var(--border-thin) solid var(--color-border);
-  border-radius: var(--radius-md);
+  gap: 2px;
+  text-align: center;
 }
 
-.dh-flow-party {
-  font-weight: bold;
-  color: var(--party-color);
-}
-
-.dh-role--mallory {
-  --party-color: var(--color-mallory);
-}
-
-.dh-flow-hop {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--space-1);
-}
-
-.dh-flow-hop .formula {
+.dh-hop .formula {
   font-size: var(--text-sm);
+  white-space: nowrap;
 }
 
-.dh-flow-arrow {
+.dh-hop-status {
+  font-size: var(--text-xs);
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.dh-hop-status--ok {
+  color: var(--color-ok);
+}
+
+.dh-hop-status--error {
+  color: var(--color-error);
+}
+
+.dh-hop-status--neutral {
+  color: var(--color-muted);
+}
+
+.dh-hop-arrow {
+  display: inline-block;
+  font-size: 1.5rem;
+  line-height: 1;
   color: var(--color-muted);
 }
 
 /* Podmiana Mallory w jej kolorze */
-.dh-flow-hop--fake .formula,
-.dh-flow-hop--fake .dh-flow-arrow {
+.dh-hop--fake .formula,
+.dh-hop--fake .dh-hop-arrow {
   color: var(--color-mallory);
+}
+
+/* Tekst tylko dla czytników ekranu */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* Zależy od szerokości wizualizacji, nie całego okna */
 @container (max-width: 480px) {
   /* Panele uczestników stoją jeden pod drugim, więc wynik byłby daleko w dole.
      Na wąskim ekranie najpierw stan i werdykt, potem szczegóły. */
-  .dh-scene > .dh-parties,
-  .dh-scene > .dh-flow {
+  .dh-scene > .dh-parties {
     order: 1;
   }
 
@@ -455,6 +465,15 @@
   .dh-parties {
     grid-template-columns: 1fr;
   }
+
+  .dh-parties--normal .dh-link {
+    flex-direction: row;
+    gap: var(--space-6);
+  }
+
+  .dh-parties--normal .dh-hop-arrow {
+    transform: rotate(90deg);
+  }
 }
 
 .dh-party {
@@ -469,6 +488,12 @@
 
 .dh-party h2 {
   color: var(--party-color);
+}
+
+/* Długi stan uczestnika zawija się w wąskim panelu zamiast wychodzić poza ramkę */
+.dh-party .badge {
+  max-width: 100%;
+  white-space: normal;
 }
 
 .dh-party--alice {
@@ -726,15 +751,24 @@ details[open] > .dh-collapsible-header {
   gap: var(--space-1);
 }
 
-/* Atak MITM: trzy równe kolumny Alice | Mallory | Bob. Gdy widok jest węższy,
-   wszystkie panele jeden pod drugim, Mallory między ofiarami. */
+/* Atak MITM: Alice | kanał | Mallory | kanał | Bob. Gdy widok jest węższy,
+   wszystkie panele jeden pod drugim, Mallory między ofiarami, strzałki w pionie. */
 .dh-parties--mitm {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
 }
 
-@container (max-width: 720px) {
+@container (max-width: 760px) {
   .dh-parties--mitm {
     grid-template-columns: 1fr;
+  }
+
+  .dh-parties--mitm .dh-link {
+    flex-direction: row;
+    gap: var(--space-6);
+  }
+
+  .dh-parties--mitm .dh-hop-arrow {
+    transform: rotate(90deg);
   }
 }
 

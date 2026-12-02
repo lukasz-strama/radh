@@ -68,10 +68,9 @@ function ownSession(session: unknown, diagnostics?: unknown, mallory?: unknown) 
   if (mallory) handlers[`GET ${sessionUrl}/diagnostics/mallory`] = () => Promise.resolve(json(mallory))
 }
 
-// Tekst przepływu wartości w kolejności wierszy.
+// Strzałki między panelami w kolejności schematu: każdy kanał ma strzałkę w prawo i w lewo.
 function flowRows(): string[] {
-  const flow = screen.getByRole('region', { name: 'Przepływ wartości' })
-  return within(flow).getAllByRole('listitem').map((row) => row.textContent ?? '')
+  return Array.from(document.querySelectorAll('.dh-hop'), (hop) => hop.textContent ?? '')
 }
 
 beforeEach(() => {
@@ -122,17 +121,24 @@ describe('baner bety i cel zakładek', () => {
   })
 })
 
-describe('przepływ wartości DH', () => {
+describe('strzałki przepływu na schemacie DH', () => {
   it('przed sesją pokazuje trasę z „?”', () => {
     render(<DhExchange />)
-    expect(flowRows()).toEqual(['AliceA = ?⟶czekaBob', 'BobB = ?⟶czekaAlice'])
+    expect(flowRows()).toEqual([
+      'Od Alice do Boba: A = ?⟶czeka',
+      'Od Boba do Alice: B = ?⟵czeka',
+    ])
+    expect(screen.getByRole('group', { name: 'Kanał Alice – Bob' })).toBeTruthy()
   })
 
   it('zwykła wymiana: A i B dotarły do partnera i zostały przyjęte', async () => {
     ownSession(normalSession())
     render(<DhExchange />)
     await screen.findByText('sesja zakończona')
-    expect(flowRows()).toEqual(['AliceA = 8⟶przyjętaBob', 'BobB = 19⟶przyjętaAlice'])
+    expect(flowRows()).toEqual([
+      'Od Alice do Boba: A = 8⟶przyjęta',
+      'Od Boba do Alice: B = 19⟵przyjęta',
+    ])
   })
 
   it('MITM: wartość przechwycona przez Mallory i podmiana przyjęta przez ofiarę', async () => {
@@ -140,8 +146,10 @@ describe('przepływ wartości DH', () => {
     render(<DhExchange />)
     await screen.findByText('sesja zakończona')
     expect(flowRows()).toEqual([
-      'AliceA = 8⟶przechwyconaMalloryY = 15⟶przyjętaBob',
-      'BobB = 19⟶przechwyconaMalloryX = 4⟶przyjętaAlice',
+      'Od Alice do Mallory: A = 8⟶przechwycona',
+      'Od Mallory do Alice: X = 4⟵przyjęta',
+      'Od Mallory do Boba: Y = 15⟶przyjęta',
+      'Od Boba do Mallory: B = 19⟵przechwycona',
     ])
   })
 })

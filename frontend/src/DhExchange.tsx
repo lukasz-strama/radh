@@ -631,14 +631,20 @@ function DhExchangeView({ scenario }: { scenario: DhScenario }) {
               rejected={session ? signatureRejected(session) : false}
             />
 
-            {/* Przy ataku między Alice a Bobem stoi Mallory; trasę wiadomości pokazuje
-                „Przepływ wartości” pod panelami. */}
-            {shownMode === 'mitm' && (
-              <MalloryPanel
-                mallory={session?.mallory ?? undefined}
-                completed={session?.status === 'completed'}
-                nodes={nodes}
-              />
+            {/* Między panelami strzałki z wartościami i ich stanem (#126). Przy ataku
+                wiadomości idą przez Mallory, więc są dwa kanały: z Alice i z Bobem. */}
+            {shownMode === 'mitm' ? (
+              <>
+                <FlowLink session={session ?? undefined} left="alice" right="mallory" />
+                <MalloryPanel
+                  mallory={session?.mallory ?? undefined}
+                  completed={session?.status === 'completed'}
+                  nodes={nodes}
+                />
+                <FlowLink session={session ?? undefined} left="mallory" right="bob" />
+              </>
+            ) : (
+              <FlowLink session={session ?? undefined} left="alice" right="bob" />
             )}
 
             <NodePanel
@@ -650,8 +656,6 @@ function DhExchangeView({ scenario }: { scenario: DhScenario }) {
               rejected={session ? signatureRejected(session) : false}
             />
           </div>
-
-          <ValueFlow session={session ?? undefined} mode={shownMode} />
 
           {/* Hierarchia (#126): zaraz pod protokołem wynik, potem jego interpretacja,
               a szczegóły (pełne skróty, transkrypt, porównanie, dziennik) na końcu. */}
@@ -1133,83 +1137,100 @@ function arrival(node: DhNode | undefined, rejected: boolean, sent: boolean): Ho
   return sent ? 'sent' : 'waiting'
 }
 
-// Przepływ wartości publicznych (#126): skąd dokąd idzie A i B, co podmienia Mallory i w jakim
-// stanie jest każda wartość. Bez sesji ta sama trasa z „?” pokazuje, czego się spodziewać.
-function ValueFlow({ session, mode }: { session: DhSession | undefined; mode: DhMode }) {
-  const { id } = useScenario()
+// Kanał między dwoma sąsiednimi panelami schematu (#126): strzałka w prawo i w lewo,
+// każda z wartością publiczną i jej stanem z API. Bez sesji ta sama trasa z „?”.
+// W MITM są dwa kanały – Alice ⇄ Mallory i Mallory ⇄ Bob.
+function FlowLink({
+  session,
+  left,
+  right,
+}: {
+  session: DhSession | undefined
+  left: NodeRole
+  right: NodeRole
+}) {
   const rejected = session ? signatureRejected(session) : false
+  const intercepted = (sender: Role) =>
+    session?.mallory?.interceptions.find((i) => i.originalSender === sender)
+  // Wartość wysłana przez ofiarę do Mallory: oryginał, który Mallory przechwytuje.
+  const toMallory = (sender: Role): HopProps => {
+    const value = intercepted(sender)?.originalValue ?? session?.nodes[sender].publicValue
+    return {
+      from: sender, to: 'mallory', label: ROLES[sender].pub, value,
+      status: value === undefined ? 'waiting' : 'intercepted',
+    }
+  }
+  // Podmiana Mallory dostarczona ofierze; stan u odbiorcy.
+  const fromMallory = (receiver: Role): HopProps => {
+    const value = intercepted(ROLES[receiver].other)?.deliveredValue ?? undefined
+    return {
+      from: 'mallory', to: receiver, label: ROLES[receiver].fake, value, fake: true,
+      status: arrival(session?.nodes[receiver], rejected, value !== undefined),
+    }
+  }
+  // Zwykła wymiana: wartość nadawcy wprost u partnera.
+  const direct = (sender: Role): HopProps => {
+    const value = session?.nodes[sender].publicValue
+    const receiver = ROLES[sender].other
+    return {
+      from: sender, to: receiver, label: ROLES[sender].pub, value,
+      status: arrival(session?.nodes[receiver], rejected, value !== undefined),
+    }
+  }
+
+  let toRight: HopProps
+  let toLeft: HopProps
+  if (left === 'alice' && right === 'bob') {
+    toRight = direct('alice')
+    toLeft = direct('bob')
+  } else if (left === 'alice') {
+    toRight = toMallory('alice')
+    toLeft = fromMallory('alice')
+  } else {
+    toRight = fromMallory('bob')
+    toLeft = toMallory('bob')
+  }
   return (
-    <section className="dh-flow" aria-labelledby={id('dh-flow-title')}>
-      <h2 id={id('dh-flow-title')}>Przepływ wartości</h2>
-      <ol className="dh-flow-rows">
-        {(['alice', 'bob'] as const).map((sender) => {
-          const receiver = ROLES[sender].other
-          const sent = session?.nodes[sender].publicValue
-          const target = session?.nodes[receiver]
-          if (mode === 'mitm') {
-            const interception = session?.mallory?.interceptions.find((i) => i.originalSender === sender)
-            const original = interception?.originalValue ?? sent
-            const substituted = interception?.deliveredValue ?? undefined
-            const first: HopStatus = original === undefined ? 'waiting' : 'intercepted'
-            return (
-              <li className="dh-flow-row" key={sender}>
-                <FlowParty role={sender} />
-                <FlowHop label={ROLES[sender].pub} value={original} status={first} />
-                <FlowParty role="mallory" />
-                <FlowHop
-                  label={ROLES[receiver].fake}
-                  value={substituted}
-                  status={arrival(target, rejected, substituted !== undefined)}
-                  substituted
-                />
-                <FlowParty role={receiver} />
-              </li>
-            )
-          }
-          return (
-            <li className="dh-flow-row" key={sender}>
-              <FlowParty role={sender} />
-              <FlowHop
-                label={ROLES[sender].pub}
-                value={sent}
-                status={arrival(target, rejected, sent !== undefined)}
-              />
-              <FlowParty role={receiver} />
-            </li>
-          )
-        })}
-      </ol>
-    </section>
+    <div
+      className="dh-link"
+      role="group"
+      aria-label={`Kanał ${NODE_NAME[left].name} – ${NODE_NAME[right].name}`}
+    >
+      <Hop {...toRight} direction="right" />
+      <Hop {...toLeft} direction="left" />
+    </div>
   )
 }
 
-function FlowParty({ role }: { role: NodeRole }) {
-  return <span className={`dh-flow-party dh-role--${role}`}>{NODE_NAME[role].name}</span>
-}
-
-// Strzałka z wartością nad nią i stanem pod nią. substituted: wartość podmieniona przez Mallory.
-function FlowHop({
-  label,
-  value,
-  status,
-  substituted = false,
-}: {
+type HopProps = {
+  from: NodeRole
+  to: NodeRole
   label: string
   value: number | undefined
   status: HopStatus
-  substituted?: boolean
+  // Wartość podmieniona przez Mallory – w jej kolorze.
+  fake?: boolean
+}
+
+// Jedna strzałka kanału: wartość nad strzałką, stan pod nią. Kierunek słowami dla czytnika.
+function Hop({ from, to, label, value, status, fake = false, direction }: HopProps & {
+  direction: 'left' | 'right'
 }) {
   const badge = HOP_STATUS[status]
   return (
-    <span className={`dh-flow-hop${substituted ? ' dh-flow-hop--fake' : ''}`}>
+    <div className={`dh-hop${fake ? ' dh-hop--fake' : ''}`}>
+      <span className="visually-hidden">
+        Od {NODE_NAME[from].nameOf} do {NODE_NAME[to].nameOf}:{' '}
+      </span>
       <span className="formula">
         {label} = {value ?? '?'}
       </span>
-      <span className="dh-flow-arrow" aria-hidden="true">
-        ⟶
+      <span className="dh-hop-arrow" aria-hidden="true">
+        {direction === 'right' ? '⟶' : '⟵'}
       </span>
-      <Badge tone={badge.tone}>{badge.label}</Badge>
-    </span>
+      {/* Stan zwykłym kolorowym tekstem – kanał ma być wąski, żeby panele miały miejsce. */}
+      <span className={`dh-hop-status dh-hop-status--${badge.tone}`}>{badge.label}</span>
+    </div>
   )
 }
 
