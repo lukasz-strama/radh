@@ -14,6 +14,34 @@ w scenariuszu ataku MITM) oraz **RSA + DH** (wymiana DH uwierzytelniona
 podpisami RSA, bez ataku i z atakiem MITM).
 Zmiana zakładki nie usuwa wpisanych danych ani wyników.
 
+### Jak czytać widok
+
+Interfejs prowadzi przez eksperyment od celu do szczegółów (#126):
+
+- **Baner bety** nad zakładkami: „edukacyjne, 32-bitowe, nie do rzeczywistych
+  danych”, link „Zgłoś błąd” (GitHub Issues) i rozwijane zasady bety –
+  brak kont i bazy, sesje tylko w pamięci, poświadczenie tylko w karcie, logi
+  bez tokenów przechowywane do 7 dni (`docs/product/public-beta-plan.md`).
+- **Cel i start** pod tytułem każdej zakładki: po co jest eksperyment i od
+  którego przycisku zacząć.
+- W zakładkach DH i RSA + DH kolejno:
+  1. parametry wspólne i panele Alice, (Mallory) i Boba;
+  2. **przepływ wartości** – strzałki `Alice A = … ⟶ Bob`, w MITM przez Mallory
+     z podmienioną wartością, ze stanem każdej wartości z API: wysłana,
+     przechwycona, dostarczona, przyjęta (po ACK) albo nieprzyjęta;
+  3. **wynik** zaraz pod protokołem – „Sekrety zgodne/niezgodne” albo w RSA + DH
+     „Podpisy zweryfikowane” lub „Przyczyna odrzucenia”;
+  4. krótka interpretacja, a obliczenia, wzory podpisu
+     (h = int(SHA-256(T)) mod n, s = hᵈ mod n, h′ = sᵉ mod n) i ograniczenia
+     – do rozwinięcia;
+  5. szczegóły: podpisy RSA z pełnym skrótem SHA-256 i transkryptem T
+     (do rozwinięcia), porównanie scenariuszy i dziennik zdarzeń.
+- Przy małym p wspólne sekrety mogą się przypadkiem zgadzać nawet podczas
+  MITM. Wynik mówi wtedy „Sekrety zgodne – mimo ataku” i przypomina, że
+  porównanie K niczego nie dowodzi – podmianę wykrywa dopiero uwierzytelnienie.
+
+Teksty prowadzące (baner, cel i start) są w `src/Guidance.tsx`.
+
 Interfejs działa na komputerach, tabletach i telefonach (sprawdzony przy
 szerokościach 360, 390, 768 i 1440 px):
 
@@ -27,11 +55,11 @@ szerokościach 360, 390, 768 i 1440 px):
 
 ![Zakładka RSA: wygenerowana para kluczy, zaszyfrowany i odzyskany tekst „HELLO”](docs/screenshots/rsa.png)
 
-![Zakładka Diffie–Hellman: zakończona zwykła wymiana](docs/screenshots/dh-normal.png)
+![Zakładka Diffie–Hellman: zakończona zwykła wymiana i przepływ wartości](docs/screenshots/dh-normal.png)
 
-![Zakładka Diffie–Hellman: atak MITM i porównanie scenariuszy](docs/screenshots/dh-mitm.png)
+![Zakładka Diffie–Hellman: atak MITM, przepływ z podmianą Mallory i porównanie scenariuszy](docs/screenshots/dh-mitm.png)
 
-![Zakładka RSA + DH: podmiana MITM wykryta przez weryfikację podpisu i porównanie scenariuszy](docs/screenshots/rsadh.png)
+![Zakładka RSA + DH: przyczyna odrzucenia pod protokołem, rozwinięte wzory podpisu i transkrypt](docs/screenshots/rsadh.png)
 
 Wspólny wygląd wszystkich widoków:
 
