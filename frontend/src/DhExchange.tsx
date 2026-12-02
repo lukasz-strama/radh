@@ -6,6 +6,7 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Badge, Button, DataBadge, Notice } from './ui'
 import { useParameterDraw } from './useParameterDraw'
+import { TabIntro } from './Guidance'
 import type { DataKind, Tone } from './ui'
 import {
   ApiError,
@@ -605,6 +606,7 @@ function DhExchangeView({ scenario }: { scenario: DhScenario }) {
   return (
     <div className="dh">
       <h1>{authenticated ? 'Wymiana DH uwierzytelniona podpisami RSA' : 'Wymiana kluczy Diffiego–Hellmana'}</h1>
+      <TabIntro tab={authenticated ? 'rsadh' : 'dh'} />
 
       <div className="layout">
         <section className="dh-scene" aria-label="Przebieg sesji" ref={sceneRef}>
