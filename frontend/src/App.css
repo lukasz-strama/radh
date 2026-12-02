@@ -294,10 +294,18 @@
 }
 
 .beta-banner-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
   margin: 0;
 }
 
+/* Linki w banerze jako wygodne cele dotykowe, także „GitHub Issues” w zasadach */
 .beta-banner a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target);
   white-space: nowrap;
 }
 
