@@ -653,11 +653,15 @@ function DhExchangeView({ scenario }: { scenario: DhScenario }) {
 
           <ValueFlow session={session ?? undefined} mode={shownMode} />
 
+          {/* Hierarchia (#126): zaraz pod protokołem wynik, potem jego interpretacja,
+              a szczegóły (pełne skróty, transkrypt, porównanie, dziennik) na końcu. */}
+          {session && <WaitingHint session={session} nodes={nodes} />}
+          {authenticated && session && <SignatureVerdict session={session} />}
+          {session && <SessionResult session={session} />}
+
           {authenticated ? <TrustExplanation /> : shownMode === 'mitm' && <MitmExplanation />}
 
-          {session && <WaitingHint session={session} nodes={nodes} />}
           {authenticated && session && <SignaturesPanel session={session} />}
-          {session && <SessionResult session={session} />}
           <ScenarioComparison sessions={lastByMode} />
           {session && (
             <EventLog
@@ -1080,30 +1084,31 @@ function MitmExplanation() {
       <h2 id="dh-explain-title">Dlaczego atak się udaje</h2>
       <p>
         Alice i Bob dostają same liczby. Nic w wartości publicznej nie mówi, kto ją
-        naprawdę wysłał.
-      </p>
-      <p>
-        Mallory przechwytuje A i B, a w zamian wysyła własne X i Y. Z każdą ofiarą wykonuje
-        osobną, całkowicie poprawną wymianę DH: z Alice uzgadnia K<sub>MA</sub>, z Bobem
-        K<sub>MB</sub>.
-      </p>
-      <div>
-        <p className="formula dh-result-formula">
-          K<sub>A</sub> = X<sup>a</sup> = A<sup>x</sup> = K<sub>MA</sub> (mod p)
-        </p>
-        <p className="formula dh-result-formula">
-          K<sub>B</sub> = Y<sup>b</sup> = B<sup>y</sup> = K<sub>MB</sub> (mod p)
-        </p>
-      </div>
-      <p>
-        Obliczenia się zgadzają, ale Alice i Bob mają różne sekrety, a Mallory zna oba. Gdyby
-        dalej szyfrowali rozmowę tymi kluczami, Mallory mogłaby ją czytać i przekazywać dalej
-        niezauważona.
+        naprawdę wysłał – dlatego Mallory może przechwycić A i B, a w zamian wysłać własne X i Y.
       </p>
       <p>
         Przed tym chroni dopiero uwierzytelnienie wartości publicznych, np. podpis RSA:
         podstawione X i Y nie miałyby ważnego podpisu Boba ani Alice.
       </p>
+      <details className="dh-explain-more">
+        <summary>Obliczenia</summary>
+        <p>
+          Z każdą ofiarą Mallory wykonuje osobną, całkowicie poprawną wymianę DH: z Alice
+          uzgadnia K<sub>MA</sub>, z Bobem K<sub>MB</sub>.
+        </p>
+        <div>
+          <p className="formula dh-result-formula">
+            K<sub>A</sub> = X<sup>a</sup> = A<sup>x</sup> = K<sub>MA</sub> (mod p)
+          </p>
+          <p className="formula dh-result-formula">
+            K<sub>B</sub> = Y<sup>b</sup> = B<sup>y</sup> = K<sub>MB</sub> (mod p)
+          </p>
+        </div>
+        <p>
+          Obliczenia się zgadzają, a Mallory zna oba sekrety. Gdyby Alice i Bob dalej szyfrowali
+          rozmowę tymi kluczami, Mallory mogłaby ją czytać i przekazywać dalej niezauważona.
+        </p>
+      </details>
     </section>
   )
 }
@@ -1208,27 +1213,46 @@ function FlowHop({
   )
 }
 
-// RSA + DH: krótko, na czym polega ochrona i jakie ma założenia oraz ograniczenia.
+// RSA + DH: na czym polega ochrona i jakie ma założenie – na wierzchu; wzory podpisu,
+// porównanie pełnych skrótów i ograniczenia do rozwinięcia (backend/AUTHENTICATED_DH.md).
 function TrustExplanation() {
   const { id } = useScenario()
   return (
     <section className="dh-explain dh-explain--trust" aria-labelledby={id('dh-explain-title')}>
       <h2 id={id('dh-explain-title')}>Jak podpisy chronią wymianę</h2>
       <p>
-        Alice i Bob podpisują swoim kluczem prywatnym RSA transkrypt sesji: p, g, obie
-        wartości publiczne i oba klucze publiczne RSA. Każde sprawdza podpis partnera jego
-        kluczem publicznym. Gdy Mallory podmieni A albo B, transkrypty stron się różnią
-        i podpis nie przejdzie weryfikacji.
+        Alice i Bob podpisują swoim kluczem prywatnym RSA transkrypt T: parametry sesji, obie
+        wartości publiczne tak, jak je widzą, i oba klucze publiczne RSA. Każde sprawdza podpis
+        partnera, budując jego transkrypt ze swojego widoku. Gdy Mallory podmieni A albo B,
+        widoki stron się różnią i podpis nie przechodzi.
       </p>
       <p>
-        Założenie: klucze publiczne RSA są zaufane – tu przekazuje je koordynator. Ktoś, kto
-        mógłby podmienić także klucze, oszukałby obie strony.
+        Założenie: klucze publiczne RSA są zaufane wcześniej – tu dostarcza je koordynator. Ktoś,
+        kto mógłby podmienić także klucze, oszukałby obie strony.
       </p>
-      <p>
-        Ograniczenia: klucze RSA mają 32 bity i nie ma paddingu, więc da się je złamać
-        w ułamku sekundy. Podpisywany jest skrót SHA-256 zredukowany modulo n, więc różne
-        transkrypty mogą dać tę samą liczbę – dlatego backend dodatkowo porównuje pełne skróty.
-      </p>
+      <details className="dh-explain-more">
+        <summary>Wzory podpisu i ograniczenia</summary>
+        <p>Podpisujący zamienia skrót transkryptu na liczbę mniejszą od swojego n i podpisuje ją:</p>
+        <p className="formula">
+          h = int(SHA-256(T)) mod n
+        </p>
+        <p className="formula">
+          s = h<sup>d</sup> mod n
+        </p>
+        <p>Weryfikujący odwraca podpis kluczem publicznym i porównuje wynik z h ze swojego widoku:</p>
+        <p className="formula">
+          h′ = s<sup>e</sup> mod n, podpis poprawny, gdy h′ = h
+        </p>
+        <p>
+          Przy 32-bitowym n różne skróty mogą dać to samo h, więc samo h′ = h nie wystarcza.
+          Backend uznaje podpis tylko wtedy, gdy zgadza się też pełny skrót SHA-256 transkryptu –
+          dlatego przy odrzuceniu widać oba skróty.
+        </p>
+        <p>
+          Ograniczenia: to textbook RSA z 32-bitowym kluczem i bez paddingu, które da się złamać
+          w ułamku sekundy. Służy tylko do pokazania zasady.
+        </p>
+      </details>
     </section>
   )
 }
@@ -1244,16 +1268,89 @@ function shortHash(hash: string): string {
   return `${hash.slice(0, 12)}…`
 }
 
-// RSA + DH: zaufane klucze publiczne, podpisy transkryptu i wyniki weryfikacji obu stron.
-// Wszystkie liczby pochodzą z API; klucze prywatne zostają w węzłach.
-function SignaturesPanel({ session }: { session: DhSession }) {
+// RSA + DH: werdykt weryfikacji podpisów – zaraz pod protokołem (#126). Bez weryfikacji nic.
+function SignatureVerdict({ session }: { session: DhSession }) {
   const { id } = useScenario()
-  const { keys, signatures, verifications } = session.authentication
+  const { verifications } = session.authentication
   const rejections = (['alice', 'bob'] as const).flatMap((verifier) => {
     const verification = verifications[verifier]
     return verification && !verification.verified ? [{ verifier, verification }] : []
   })
   const bothVerified = verifications.alice?.verified === true && verifications.bob?.verified === true
+
+  if (rejections.length > 0) {
+    return (
+      <section
+        className="result result--error dh-auth-verdict"
+        role="status"
+        aria-labelledby={id('dh-verdict-title')}
+      >
+        <h2 id={id('dh-verdict-title')}>Przyczyna odrzucenia</h2>
+        {rejections.map(({ verifier, verification }) => (
+          <p key={verifier}>
+            Weryfikacja {ROLES[verifier].nameOf}: podpis {ROLES[verification.signer].nameOf}{' '}
+            odrzucony.{' '}
+            {verification.transcriptHash !== verification.publishedTranscriptHash ? (
+              <>
+                Skrót transkryptu z widoku {ROLES[verifier].nameOf}{' '}
+                <code>{shortHash(verification.transcriptHash)}</code> różni się od skrótu
+                podpisanego przez {ROLES[verification.signer].nameOf}{' '}
+                <code>{shortHash(verification.publishedTranscriptHash)}</code> – strony widziały
+                inne wartości publiczne, czyli ktoś podmienił wiadomość po drodze.
+              </>
+            ) : (
+              'Skróty są zgodne, ale podpis nie pasuje do zaufanego klucza publicznego.'
+            )}
+          </p>
+        ))}
+        <p>Wspólny sekret nie został zaakceptowany i nie jest pokazywany.</p>
+      </section>
+    )
+  }
+  if (bothVerified) {
+    return (
+      <section className="result result--ok dh-auth-verdict" aria-labelledby={id('dh-verdict-title')}>
+        <h2 id={id('dh-verdict-title')}>Podpisy zweryfikowane</h2>
+        <p>
+          Obie strony zweryfikowały podpis partnera: wartości publiczne pochodzą od właścicieli
+          zaufanych kluczy.
+        </p>
+      </section>
+    )
+  }
+  return null
+}
+
+// Transkrypt T podpisującego, odtworzony z danych API dokładnie według kanonicznego formatu
+// v1 (AUTHENTICATED_DH.md): własna wartość podpisującego i wartość mu dostarczona.
+function transcriptLines(session: DhSession, signer: Role): string[] {
+  const node = session.nodes[signer]
+  const own = node.publicValue
+  const partner = node.deliveredValue
+  const view = signer === 'alice' ? { alice: own, bob: partner } : { alice: partner, bob: own }
+  const { alice, bob } = session.authentication.keys
+  const show = (value: number | undefined) => (value === undefined ? '?' : String(value))
+  return [
+    'RADH-SIGNED-DH-V1',
+    `session_id=${session.id}`,
+    `backend_epoch=${session.epoch}`,
+    `signer=${signer}`,
+    `prime=${session.p}`,
+    `generator=${session.g}`,
+    `alice_public=${show(view.alice)}`,
+    `bob_public=${show(view.bob)}`,
+    `alice_rsa_n=${show(alice?.modulus)}`,
+    `alice_rsa_e=${show(alice?.publicExponent)}`,
+    `bob_rsa_n=${show(bob?.modulus)}`,
+    `bob_rsa_e=${show(bob?.publicExponent)}`,
+  ]
+}
+
+// RSA + DH: zaufane klucze publiczne, podpisy i wynik weryfikacji obu stron; pełny skrót
+// SHA-256 i transkrypt do rozwinięcia. Wszystkie liczby pochodzą z API.
+function SignaturesPanel({ session }: { session: DhSession }) {
+  const { id } = useScenario()
+  const { keys, signatures, verifications } = session.authentication
 
   return (
     <section className="dh-auth" aria-labelledby={id('dh-auth-title')}>
@@ -1280,59 +1377,44 @@ function SignaturesPanel({ session }: { session: DhSession }) {
                   <dt>
                     Zaufany klucz publiczny (n, e) <DataBadge kind="public" />
                   </dt>
-                  <dd className="formula">
+                  <dd className="formula" data-field="key">
                     {key ? `(${key.modulus}, ${key.publicExponent})` : '?'}
                   </dd>
                 </div>
                 <div>
                   <dt>Podpis transkryptu (s)</dt>
-                  <dd className="formula">{signature?.signature ?? '?'}</dd>
-                </div>
-                <div>
-                  <dt>Skrót transkryptu (SHA-256)</dt>
-                  <dd className="dh-hash">{signature?.transcriptHash ?? '?'}</dd>
+                  <dd className="formula" data-field="signature">
+                    {signature?.signature ?? '?'}
+                  </dd>
                 </div>
                 <div>
                   <dt>Weryfikacja przez {ROLES[verifier].nameOf}</dt>
-                  <dd>
+                  <dd data-field="verification">
                     <Badge tone={badge.tone}>{badge.label}</Badge>
                   </dd>
                 </div>
               </dl>
+              <details className="dh-auth-details">
+                <summary>Skrót i transkrypt</summary>
+                <dl>
+                  <div>
+                    <dt>Skrót transkryptu (SHA-256)</dt>
+                    <dd className="dh-hash" data-field="hash">
+                      {signature?.transcriptHash ?? '?'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Transkrypt T (widok {ROLES[role].nameOf})</dt>
+                    <dd>
+                      <pre className="dh-transcript">{transcriptLines(session, role).join('\n')}</pre>
+                    </dd>
+                  </div>
+                </dl>
+              </details>
             </div>
           )
         })}
       </div>
-
-      {bothVerified && (
-        <p className="result result--ok">
-          Obie strony zweryfikowały podpis partnera: wartości publiczne pochodzą od właścicieli
-          zaufanych kluczy.
-        </p>
-      )}
-      {rejections.length > 0 && (
-        <div className="result result--error" role="status">
-          <h3>Przyczyna odrzucenia</h3>
-          {rejections.map(({ verifier, verification }) => (
-            <p key={verifier}>
-              Weryfikacja {ROLES[verifier].nameOf}: podpis {ROLES[verification.signer].nameOf}{' '}
-              odrzucony.{' '}
-              {verification.transcriptHash !== verification.publishedTranscriptHash ? (
-                <>
-                  Skrót transkryptu z widoku {ROLES[verifier].nameOf}{' '}
-                  <code>{shortHash(verification.transcriptHash)}</code> różni się od skrótu
-                  podpisanego przez {ROLES[verification.signer].nameOf}{' '}
-                  <code>{shortHash(verification.publishedTranscriptHash)}</code> – strony widziały
-                  inne wartości publiczne, czyli ktoś podmienił wiadomość po drodze.
-                </>
-              ) : (
-                'Skróty są zgodne, ale podpis nie pasuje do zaufanego klucza publicznego.'
-              )}
-            </p>
-          ))}
-          <p>Wspólny sekret nie został zaakceptowany i nie jest pokazywany.</p>
-        </div>
-      )}
     </section>
   )
 }
@@ -1383,17 +1465,19 @@ function SessionResult({ session }: { session: DhSession }) {
   if (kA === undefined || kB === undefined) return null
 
   const match = kA === kB
+  // W MITM równe K to przypadek przy małym p, nie znak, że wymiana jest bezpieczna.
+  const attacked = session.mode === 'mitm'
   return (
     <section
-      className={`result dh-result result--${match ? 'ok' : 'error'}`}
+      className={`result dh-result result--${match && !attacked ? 'ok' : 'error'}`}
       aria-labelledby={id('dh-result-title')}
     >
       {/* Same K są już w panelach węzłów, tu tylko werdykt i wyjaśnienie. */}
       <h2 id={id('dh-result-title')}>
-        {match ? 'Sekrety zgodne' : 'Sekrety niezgodne'}
+        {match ? (attacked ? 'Sekrety zgodne – mimo ataku' : 'Sekrety zgodne') : 'Sekrety niezgodne'}
       </h2>
       {session.mode === 'mitm' && <MitmResult session={session} />}
-      {match && (
+      {match && !attacked && (
         <>
           <p>
             Obie strony doszły do tej samej liczby, choć żadna nie poznała klucza
@@ -1416,6 +1500,14 @@ function SessionResult({ session }: { session: DhSession }) {
           </p>
         </>
       )}
+      {!authenticated && (
+        <p className="hint">
+          Przy małym p wspólne sekrety mogą się przypadkiem zgadzać nawet podczas ataku MITM,
+          więc porównanie K nie dowodzi ani ataku, ani jego braku. Alice i Bob i tak nie mogą
+          porównać K bez bezpiecznego kanału – podmianę wykrywa dopiero uwierzytelnienie
+          (zakładka RSA + DH).
+        </p>
+      )}
       <p className="hint">
         K nie jest przesyłane – pokazujemy je tylko na potrzeby demonstracji.
       </p>
@@ -1436,13 +1528,17 @@ function MitmResult({ session }: { session: DhSession }) {
     )
   }
   const sign = (x: number, y: number) => (x === y ? '=' : '≠')
-  const success = kA === kMA && kB === kMB && kA !== kB
+  // Atak się udał, gdy Mallory zna sekret każdej ofiary – niezależnie od tego, czy K_A i K_B
+  // przypadkiem wyszły równe (przy małym p to częste).
+  const knowsBoth = kA === kMA && kB === kMB
   return (
     <>
       <p>
-        {success
-          ? 'Atak się udał: Alice ma sekret wspólny z Mallory, Bob – też z Mallory, a nie ze sobą nawzajem.'
-          : 'Wartości nie układają się w udany atak.'}
+        {!knowsBoth
+          ? 'Wartości nie układają się w udany atak.'
+          : kA === kB
+            ? 'Atak się udał, choć sekrety Alice i Boba przypadkiem wyszły równe – przy małym p to częste. Mallory i tak zna oba.'
+            : 'Atak się udał: Alice ma sekret wspólny z Mallory, Bob – też z Mallory, a nie ze sobą nawzajem.'}
       </p>
       <p className="formula dh-result-formula">
         K<sub>A</sub> = <output>{kA}</output> {sign(kA, kMA)} <output>{kMA}</output> = K

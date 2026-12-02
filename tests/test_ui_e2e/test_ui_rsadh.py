@@ -35,9 +35,11 @@ def auth_panel(page) -> dict:
         const out={};
         const parties=document.querySelectorAll(arguments[0]+' .dh-auth-party');
         ['alice','bob'].forEach((role,i)=>{
-          const dd=[...parties[i].querySelectorAll('dd')].map(d=>d.innerText.trim());
-          const m=dd[0].match(/\\((\\d+),\\s*(\\d+)\\)/);
-          out[role]={n:m?+m[1]:null,e:m?+m[2]:null,s:dd[1]==='?'?null:+dd[1],hash:dd[2],badge:dd[3]};
+          // Pola po data-field i textContent: pełny skrót jest w zwiniętej sekcji (#126).
+          const field=(name)=>parties[i].querySelector(`[data-field=${name}]`).textContent.trim();
+          const m=field('key').match(/\\((\\d+),\\s*(\\d+)\\)/);
+          const s=field('signature');
+          out[role]={n:m?+m[1]:null,e:m?+m[2]:null,s:s==='?'?null:+s,hash:field('hash'),badge:field('verification')};
         });
         return out;""", VIEW)
 
@@ -58,7 +60,7 @@ def transcript_hash(cred, signer, alice_public, bob_public, keys) -> str:
 def test_rsadh_normal_signatures_verified(page, width):
     start(page, "normal")
     page.wait(lambda: "sesja zakończona" in page.session_badges(), timeout=40, message="sesja zakończona")
-    page.wait(lambda: page.text(f"{VIEW} .dh-auth .result--ok"), timeout=30, message="obie weryfikacje")
+    page.wait(lambda: page.text(f"{VIEW} .dh-auth-verdict.result--ok"), timeout=30, message="obie weryfikacje")
     auth = auth_panel(page)
     alice, bob = page.party("alice"), page.party("bob")
     A, B = alice["Wartość publiczna"], bob["Wartość publiczna"]
@@ -83,10 +85,10 @@ def test_rsadh_normal_signatures_verified(page, width):
 
 def test_rsadh_mitm_rejected_and_key_hidden(page, width):
     start(page, "mitm")
-    page.wait(lambda: page.text(f"{VIEW} .dh-auth .result--error"), timeout=40, message="odrzucenie podpisu")
+    page.wait(lambda: page.text(f"{VIEW} .dh-auth-verdict.result--error"), timeout=40, message="odrzucenie podpisu")
     auth = auth_panel(page)
     assert "podpis odrzucony" in (auth["alice"]["badge"], auth["bob"]["badge"])
-    reason = page.text(f"{VIEW} .dh-auth .result--error")
+    reason = page.text(f"{VIEW} .dh-auth-verdict.result--error")
     assert "różni się" in reason and "nie został zaakceptowany" in reason
     assert any("Podpis odrzucony" in n for n in page.notices(VIEW))
     # Mimo włączonej diagnostyki K nie jest pokazywany po odrzuceniu.

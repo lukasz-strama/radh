@@ -206,7 +206,9 @@ describe('zakładka RSA + DH', () => {
     expect(panel.getByText('1234')).toBeTruthy()
     expect(panel.getByText(HASH_ALICE)).toBeTruthy()
     expect(panel.getAllByText('podpis poprawny')).toHaveLength(2)
-    expect(panel.getByText(/Obie strony zweryfikowały podpis partnera/)).toBeTruthy()
+    // Werdykt stoi zaraz pod protokołem, nad wyjaśnieniem i szczegółami podpisów (#126).
+    const verdict = screen.getByRole('region', { name: 'Podpisy zweryfikowane' })
+    expect(verdict.textContent).toContain('Obie strony zweryfikowały podpis partnera')
     expect(partyValue('Bob', /Otrzymana wartość/)).toEqual({ output: '8', note: undefined })
 
     // K przychodzi z diagnostyki przy pierwszym odpytaniu sesji.
@@ -245,7 +247,7 @@ describe('zakładka RSA + DH', () => {
 
     const panel = within(await screen.findByRole('region', { name: 'Podpisy RSA' }))
     expect(panel.getByText('podpis odrzucony')).toBeTruthy()
-    const reason = panel.getByRole('heading', { name: 'Przyczyna odrzucenia' }).parentElement as HTMLElement
+    const reason = screen.getByRole('status', { name: 'Przyczyna odrzucenia' })
     expect(reason.textContent).toContain('Weryfikacja Boba: podpis Alice odrzucony.')
     expect(reason.textContent).toContain(`${HASH_BOB_VIEW.slice(0, 12)}…`)
     expect(reason.textContent).toContain(`${HASH_ALICE.slice(0, 12)}…`)

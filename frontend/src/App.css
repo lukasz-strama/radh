@@ -431,7 +431,8 @@
     order: 1;
   }
 
-  .dh-scene > .dh-explain {
+  .dh-scene > .dh-explain,
+  .dh-scene > .dh-auth {
     order: 2;
   }
 
@@ -777,8 +778,7 @@ details[open] > .dh-collapsible-header {
   border-radius: var(--radius-md);
 }
 
-.dh-auth-party h3,
-.dh-auth .result h3 {
+.dh-auth-party h3 {
   margin: 0;
   font-size: var(--text-md);
 }
@@ -802,6 +802,54 @@ details[open] > .dh-collapsible-header {
 .dh-auth-party dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* Szczegóły do rozwinięcia (#126): wyjaśnienia i pełne dane podpisów */
+.dh-explain-more summary,
+.dh-auth-details summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  cursor: pointer;
+  font-size: var(--text-sm);
+  color: var(--color-accent);
+}
+
+/* Ten sam znacznik rozwijania co przy porównaniu i dzienniku */
+.dh-explain-more summary::before,
+.dh-auth-details summary::before,
+.beta-rules summary::before {
+  content: '▸';
+  margin-right: var(--space-1);
+}
+
+.dh-explain-more[open] summary::before,
+.dh-auth-details[open] summary::before,
+.beta-rules[open] summary::before {
+  content: '▾';
+}
+
+.dh-explain-more summary::-webkit-details-marker,
+.dh-auth-details summary::-webkit-details-marker,
+.beta-rules summary::-webkit-details-marker {
+  display: none;
+}
+
+.dh-explain-more > :not(summary),
+.dh-auth-details > :not(summary) {
+  margin: var(--space-2) 0 0;
+}
+
+/* Transkrypt T: linie jak w formacie kanonicznym, długie zawijają się w ramce */
+.dh-transcript {
+  margin: 0;
+  padding: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-text) 5%, transparent);
 }
 
 /* Pełny skrót SHA-256: 64 znaki hex łamią się w dowolnym miejscu */
