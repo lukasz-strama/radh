@@ -304,6 +304,9 @@ cleanup nie pozwala użyć wygasłej sesji.
 | `DIAGNOSTICS_RETRY_SECONDS` | 30 po completed | Potem usunięcie lokalnego agenta |
 | `MAX_CRYPTO_JOBS` / `MAX_CRYPTO_WAITERS` | 2 / 8 | W backendzie; pełna kolejka → 503 `CRYPTO_BUSY`, Retry-After 2 |
 | Limiter RSA i legacy DH | 20/min/IP, burst 5 | Koszt C i walidacji pierwszości |
+| Limiter tekstowego RSA | 10/min/IP, burst 2 | Wspólny kubełek dla encrypt/decrypt tekstu |
+| Limiter losowania parametrów | 10/min/IP, burst 2 | Wspólny kubełek dla RSA/DH, przed losowaniem i C |
+| `PARAMETER_GENERATION_MAX_ATTEMPTS` | 256 | Twardy limit kandydatów w jednym żądaniu losowania |
 | Limiter create | 6/min/IP, burst 2 | Każde żądanie, także retry; przed cache i kosztowną walidacją p/g |
 | Limiter publicznych odczytów | 120/min/token, 240/min/IP | Obsługuje polling stanu i diagnostyki co 2 s; osobne buckety |
 | Limiter internal | 3000/min/rola, burst 128 | Discovery + maks. 32 sesje co 2 s; backoff przy braku postępu |
@@ -328,12 +331,16 @@ W tabelach `id` = session_id, `mid` = message_id, `role` = alice/bob/mallory.
 
 | Nazwa | Dokładny kształt / ograniczenia |
 | --- | --- |
-| `Create` | `{prime:uint32,generator:uint32,mode:"normal"\|"mitm",diagnostics_enabled:bool=false}`; prime/generator obowiązkowe, mode domyślnie normal |
+| `Create` | `{prime:uint32,generator:uint32,mode:"normal"\|"mitm"="normal",scenario:"classic"\|"authenticated"="classic",diagnostics_enabled:bool=false}`; prime/generator obowiązkowe |
 | `Created` | `{session:SessionView,session_token:string}`; token tylko tutaj i w ograniczonym retry tego samego POST |
-| `SessionView` | `{session_id,backend_epoch,prime,generator,mode,diagnostics_enabled,status,failure_code:null\|string,created_at,expires_at,terminal_at:null\|UTC,revision,participants:{alice:Participant,bob:Participant},messages:Message[<=2],interceptions:Interception[<=2]}` |
-| `Participant` | `"waiting"\|"published"\|"received"`; status sesji `created\|running\|completed\|cancelled\|expired\|failed` |
+| `SessionView` | `{session_id,backend_epoch,prime,generator,mode,scenario,diagnostics_enabled,status,failure_code:null\|string,created_at,expires_at,terminal_at:null\|UTC,revision,participants:{alice:Participant,bob:Participant},messages:Message[<=2],interceptions:Interception[<=2],authentication:AuthenticationState}` |
+| `Participant` | `"waiting"\|"published"\|"received"\|"verified"`; status sesji `created\|running\|completed\|cancelled\|expired\|failed` |
 | `Message` | Istniejący model `Message` z v1: `{message_id,sender,recipient,type:"public_value",public_value,status:"intercepted"\|"queued"\|"processed"}` |
 | `Interception` | Istniejący model v1: `{message_id,original_sender,recipient,original_value,delivered_value:uint32\|null,intercepted_by:"mallory",actual_sender:"mallory"\|null,status:"pending"\|"forwarded"\|"processed"}` |
+| `AuthenticationState` | `{session_id,backend_epoch,trusted_keys:TrustedKey[<=2],signatures:Signature[<=2],verifications:Verification[<=2]}`; puste listy dla scenariusza classic |
+| `TrustedKey` | Żądanie `{modulus:uint32,public_exponent:uint32}`; odpowiedź dodaje `{session_id,backend_epoch,owner:"alice"\|"bob"}`; `modulus > 255`, `1 < public_exponent < modulus` |
+| `Signature` | Żądanie `{transcript_hash:64 małe hex,signature:uint32}`; odpowiedź dodaje `{session_id,backend_epoch,signer:"alice"\|"bob"}` |
+| `Verification` | Żądanie `{signer:"alice"\|"bob",transcript_hash:64 małe hex,verified:bool}`; odpowiedź dodaje `{session_id,backend_epoch,verifier,published_transcript_hash}` |
 | `Events` | `{session_id,backend_epoch,events:[Event],next_after:int}`; Event opisany w §3; maks. limit wpisów; next_after = ostatnia sekwencja odpowiedzi lub wejściowe after |
 | `Diagnostics` | `{alice:uint32\|null,bob:uint32\|null}`; `MalloryDiagnostics={shared_with_alice:uint32\|null,shared_with_bob:uint32\|null}`; przy wyłączonej diagnostyce lub stanie expired wyłącznie null |
 | `Presence` | `{alice:{online:bool},bob:{online:bool},mallory:{online:bool}}`; bez instance_id, IP i last_seen |
@@ -372,8 +379,13 @@ Niepoprawny token o poprawnym formacie zawsze daje 404 zamiast ujawnienia stanu.
 | GET | `/api/v2/dh/sessions/{id}/diagnostics/mallory` | Jawne K Mallory / Owner | id; — | 200 MalloryDiagnostics | wspólne Owner; normal → same null |
 | GET | `/api/v2/dh/nodes` | Dostępność / Anon | — | 200 Presence | wspólne |
 | POST | `/api/v1/rsa/demo/encrypt` | RSA / Anon | dotychczasowe `{message,public_exponent,modulus}` | 200 `{ciphertext}` | 422 INVALID_MODULUS/INVALID_EXPONENT/MESSAGE_OUT_OF_RANGE; 503 CRYPTO_CORE_UNAVAILABLE/CRYPTO_BUSY |
+| POST | `/api/v1/rsa/demo/decrypt` | RSA / Anon | `{ciphertext,private_exponent,modulus}` | 200 `{message}` | 422 INVALID_MODULUS/INVALID_EXPONENT/CIPHERTEXT_OUT_OF_RANGE; 503 CRYPTO_CORE_UNAVAILABLE/CRYPTO_BUSY |
+| POST | `/api/v1/rsa/demo/text/encrypt` | UTF-8 przez RSA / Anon | `{text,public_exponent,modulus}`; 1..128 bajtów, `modulus > 255` | 200 `{ciphertexts:uint32[]}` | 422 TEXT_MODULUS_TOO_SMALL/EMPTY_TEXT/TEXT_TOO_LONG/INVALID_UTF8/INVALID_EXPONENT; 503 CRYPTO_CORE_UNAVAILABLE/CRYPTO_BUSY |
+| POST | `/api/v1/rsa/demo/text/decrypt` | UTF-8 przez RSA / Anon | `{ciphertexts:uint32[1..128],private_exponent,modulus}`; `modulus > 255` | 200 `{text}` | 422 TEXT_MODULUS_TOO_SMALL/INVALID_EXPONENT/CIPHERTEXT_OUT_OF_RANGE/DECRYPTED_BYTE_OUT_OF_RANGE/INVALID_UTF8; 503 CRYPTO_CORE_UNAVAILABLE/CRYPTO_BUSY |
 | POST | `/api/v1/rsa/demo/keygen` | Klucze / Anon | dotychczasowe `{p,q,e}` | 200 `{n,e,d,phi}` | 422 INVALID_P/INVALID_Q/EQUAL_PRIMES/MODULUS_OVERFLOW/INVALID_KEYGEN_EXPONENT/EXPONENT_NOT_COPRIME; 503 CRYPTO_CORE_UNAVAILABLE/CRYPTO_BUSY |
+| POST | `/api/v1/rsa/demo/parameters` | Losuj parametry RSA / Anon | bez body | 200 `{p,q,e}` bez `d` i `phi` | 503 PARAMETER_GENERATION_EXHAUSTED/CRYPTO_CORE_UNAVAILABLE/CRYPTO_BUSY |
 | POST | `/api/v1/dh/demo/exchange` | Matematyczna demonstracja legacy / Anon | dotychczasowe `{prime,generator,alice_secret,bob_secret}` | 200 `{alice_public,bob_public,alice_shared_key,bob_shared_key}` | 422 INVALID_PRIME/INVALID_GENERATOR/INVALID_SECRET; 503 CRYPTO_CORE_UNAVAILABLE/CRYPTO_BUSY |
+| POST | `/api/v1/dh/demo/parameters` | Losuj parametry DH / Anon | bez body | 200 `{prime,generator}` | 503 PARAMETER_GENERATION_EXHAUSTED/CRYPTO_CORE_UNAVAILABLE/CRYPTO_BUSY |
 | GET | `/healthz` | Życie proxy / Anon | — | 200 tekst `ok` | 503 SERVICE_UNAVAILABLE przy konserwacji |
 
 Legacy demo DH świadomie przyjmuje oba sekrety demonstracyjne; nigdy nie jest
@@ -399,6 +411,10 @@ przekazuje stan terminalny do cleanupu agentów; nie udostępnia K.
 | POST | `/internal/v1/dh/sessions/{id}/messages` | Publikuj A/B / Alice lub Bob | id; Publish | 200 Message | 409 INVALID_SESSION_STATE/MESSAGE_ID_CONFLICT/PUBLIC_VALUE_ALREADY_SENT/EVENT_LIMIT_REACHED; 422 INVALID_MESSAGE |
 | GET | `/internal/v1/dh/sessions/{id}/messages` | Własna kolejka / Alice lub Bob | id; —; bez recipient | 200 Inbox | 409 INVALID_SESSION_STATE |
 | POST | `/internal/v1/dh/sessions/{id}/messages/{mid}/ack` | Potwierdź / rzeczywisty odbiorca Alice lub Bob | id,mid; — | 200 Message | 409 INVALID_SESSION_STATE/PUBLIC_VALUE_REQUIRED/INTERCEPTION_REQUIRED/EVENT_LIMIT_REACHED |
+| GET | `/internal/v1/dh/sessions/{id}/authentication` | Stan podpisów / Alice lub Bob | id; — | 200 AuthenticationState | 409 AUTHENTICATION_NOT_ENABLED |
+| POST | `/internal/v1/dh/sessions/{id}/trusted-keys` | Opublikuj własny klucz / Alice lub Bob | id; TrustedKeyRequest | 200 TrustedKey | 409 AUTHENTICATION_NOT_ENABLED/INVALID_SESSION_STATE/TRUSTED_KEY_CONFLICT/TRUSTED_KEY_LIMIT_REACHED/EVENT_LIMIT_REACHED; 422 INVALID_RSA_KEY |
+| POST | `/internal/v1/dh/sessions/{id}/signatures` | Podpis transkryptu / Alice lub Bob | id; SignatureRequest | 200 Signature | 409 AUTHENTICATION_NOT_ENABLED/INVALID_SESSION_STATE/TRUSTED_KEYS_REQUIRED/PUBLIC_VALUES_REQUIRED/SIGNATURE_CONFLICT/SIGNATURE_LIMIT_REACHED/EVENT_LIMIT_REACHED; 422 INVALID_SIGNATURE |
+| POST | `/internal/v1/dh/sessions/{id}/verifications` | Wynik weryfikacji partnera / Alice lub Bob | id; VerificationRequest | 200 Verification | 403 ROLE_FORBIDDEN; 409 AUTHENTICATION_NOT_ENABLED/INVALID_SESSION_STATE/SIGNATURE_REQUIRED/VERIFICATION_CONFLICT/EVENT_LIMIT_REACHED; 422 TRANSCRIPT_MISMATCH |
 | GET | `/internal/v1/dh/sessions/{id}/interceptions` | Oryginały / Mallory | id; — | 200 Interceptions | 409 MITM_REQUIRED/INVALID_SESSION_STATE |
 | POST | `/internal/v1/dh/sessions/{id}/interceptions/{mid}/forward` | Podmień / Mallory | id,mid; Forward | 200 Interception | 409 MITM_REQUIRED/INVALID_SESSION_STATE/REPLACEMENT_CONFLICT/EVENT_LIMIT_REACHED; 422 INVALID_MESSAGE |
 | POST | `/internal/v1/dh/sessions/{id}/diagnostics` | Raport własnego K / Alice lub Bob | id; Report | 204 bez ciała | 403 DIAGNOSTICS_DISABLED; 409 ACK_REQUIRED/DIAGNOSTIC_CONFLICT/INVALID_SESSION_STATE; 422 INVALID_DIAGNOSTIC |

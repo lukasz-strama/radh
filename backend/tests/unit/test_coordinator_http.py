@@ -194,8 +194,15 @@ def test_openapi_matches_v2_and_preserves_legacy_routes_by_default():
     assert "/api/v1/dh/sessions/current" in paths
     assert "/api/v1/dh/sessions/{session_id}/messages" in paths
     assert "/api/v1/dh/nodes" in paths
-    for path in ("/api/v1/rsa/demo/encrypt", "/api/v1/rsa/demo/keygen", "/api/v1/dh/demo/exchange"):
+    for path in (
+        "/api/v1/rsa/demo/encrypt", "/api/v1/rsa/demo/decrypt",
+        "/api/v1/rsa/demo/text/encrypt", "/api/v1/rsa/demo/text/decrypt",
+        "/api/v1/rsa/demo/keygen", "/api/v1/rsa/demo/parameters",
+        "/api/v1/dh/demo/exchange", "/api/v1/dh/demo/parameters",
+    ):
         assert path in paths
+    for suffix in ("authentication", "trusted-keys", "signatures", "verifications"):
+        assert f"/internal/v1/dh/sessions/{{session_id}}/{suffix}" in paths
     assert paths["/api/v2/dh/sessions"]["post"]["responses"]["201"]
 
 
