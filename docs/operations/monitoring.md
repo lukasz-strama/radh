@@ -15,8 +15,10 @@ host timer ─> metrics.prom ─> ops-metrics ┘
 
 Backend publikuje wyłącznie agregaty: klasy tras, klasy statusów, stałe stany
 sesji oraz role. Nie ma etykiet `session_id`, tokenu, Idempotency-Key ani IP.
-Hostowy kolektor uruchamia tylko stałe polecenia `docker compose ps`,
-`docker stats` i `openssl x509`. Atomowo zapisuje plik `0640 root:10001`.
+Hostowy kolektor używa `docker ps` z etykietą projektu, wybranych pól
+`docker inspect`, `docker stats` i `openssl x509`. Atomowo zapisuje plik
+`0640 root:10001`. Katalog `2750 root:10001` zapewnia dziedziczenie grupy
+bez dodawania grupy do systemu ani przyznawania capability procesowi kolektora.
 Kontenery dostają wyłącznie jego read-only bind; nie montują `docker.sock`,
 `/proc`, katalogu Dockera ani prywatnych plików TLS.
 
@@ -27,7 +29,8 @@ zmień `RADH_REPOSITORY` w kopii jednostki i odpowiednio przejrzyj
 `ProtectHome`; nie wyłączaj sandboxingu bez oceny ryzyka.
 
 ```sh
-sudo install -d -o root -g 10001 -m 0750 /var/lib/radh-monitoring
+sudo install -d -o root -g 10001 -m 2750 /var/lib/radh-monitoring
+sudo chmod 2750 /var/lib/radh-monitoring
 sudo install -d -o root -g systemd-journal -m 2755 /var/log/journal
 sudo install -D -o root -g root -m 0644 deploy/journald-radh.conf \
   /etc/systemd/journald.conf.d/radh-retention.conf

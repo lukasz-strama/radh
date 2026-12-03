@@ -60,17 +60,42 @@ def test_host_metrics_have_only_fixed_labels(tmp_path, monkeypatch):
     assert "/" not in output and "127.0.0.1" not in output
 
 
-def test_atomic_metrics_file_is_protected(tmp_path):
+def test_atomic_metrics_file_is_protected(tmp_path, monkeypatch):
     directory = tmp_path / "metrics"
-    directory.mkdir(mode=0o750)
+    directory.mkdir()
+    directory.chmod(0o2750)
     path = directory / "metrics.prom"
     content = "# HELP metric Chwilowe użycie pamięci.\nmetric 1\n"
+
+    def forbidden(*_args):
+        pytest.fail("Kolektor nie potrzebuje CAP_CHOWN przy odziedziczonej grupie.")
+
+    monkeypatch.setattr(collector.os, "fchown", forbidden)
     collector.publish(
         path, content, uid=os.getuid(), gid=os.getgid(),
         directory_uid=os.getuid(), directory_gid=os.getgid(),
     )
     assert path.read_bytes() == content.encode("utf-8")
     assert stat.S_IMODE(path.stat().st_mode) == 0o640
+
+
+def test_container_metrics_use_project_label_and_selected_inspect_fields(tmp_path, monkeypatch):
+    seen = []
+
+    def run(argv, _repository):
+        seen.append(argv)
+        if argv[1] == "ps":
+            return "container-id\n"
+        if argv[1] == "inspect":
+            return '{"Name":"/radh-staging-backend-1","Service":"backend","State":"running","Health":"healthy"}'
+        return '{"Name":"radh-staging-backend-1","CPUPerc":"12.5%","MemUsage":"1MiB / 512MiB"}'
+
+    monkeypatch.setattr(collector, "_run", run)
+    metrics = collector.compose_metrics(tmp_path)
+    assert seen[0] == ["docker", "ps", "-aq", "--filter", "label=com.docker.compose.project=radh-staging"]
+    assert "com.docker.compose.service" in seen[1][3] and ".Config.Env" not in seen[1][3]
+    assert seen[2][-1] == "radh-staging-backend-1"
+    assert 'radh_container_cpu_ratio{service="backend"} 0.125' in metrics
 
 
 def test_monitoring_configuration_is_private_and_retained_for_at_most_seven_days():
@@ -85,7 +110,7 @@ def test_monitoring_configuration_is_private_and_retained_for_at_most_seven_days
     assert "--storage.tsdb.retention.time=7d" in compose
     assert "--data.retention=168h" in compose
     assert "MaxRetentionSec=7day" in journal
-    assert "SupplementaryGroups=10001\n" in collector_unit
+    assert "SupplementaryGroups=" not in collector_unit
     assert "\nCapabilityBoundingSet=\n" in collector_unit
     assert "/internal/health/metrics" in prometheus
     assert "1209600" in alerts

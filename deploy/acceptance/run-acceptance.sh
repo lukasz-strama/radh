@@ -80,7 +80,8 @@ preflight() {
 }
 
 setup_host() {
-  install -d -o root -g 10001 -m 0750 /var/lib/radh-monitoring
+  install -d -o root -g 10001 -m 2750 /var/lib/radh-monitoring
+  chmod 2750 /var/lib/radh-monitoring
   if [[ -f /sys/fs/selinux/enforce ]]; then
     chcon --type=container_file_t --range=s0 /var/lib/radh-monitoring
     if [[ -f /var/lib/radh-monitoring/metrics.prom ]]; then
@@ -322,7 +323,8 @@ all_stages() {
   approved=yes
   trap 'status=$?; trap - EXIT; set +e; (set -e; collect); exit "$status"' EXIT
   if systemctl is-active --quiet radh-monitoring-metrics.timer &&
-    cmp -s deploy/systemd/radh-monitoring-metrics.service /etc/systemd/system/radh-monitoring-metrics.service; then
+    cmp -s deploy/systemd/radh-monitoring-metrics.service /etc/systemd/system/radh-monitoring-metrics.service &&
+    [[ $(stat -c '%u:%g:%a' /var/lib/radh-monitoring 2>/dev/null) == 0:10001:2750 ]]; then
     log_stage deploy "$a"
   else
     log_stage deploy "$a" --setup-host

@@ -136,7 +136,7 @@ def metrics_mount_ok(directory):
         snapshot = (directory / "metrics.prom").lstat()
     except OSError:
         return False
-    return (stat.S_ISDIR(info.st_mode) and (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode)) == (0, 10001, 0o750)
+    return (stat.S_ISDIR(info.st_mode) and (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode)) == (0, 10001, 0o2750)
             and stat.S_ISREG(snapshot.st_mode) and snapshot.st_nlink == 1
             and (snapshot.st_uid, snapshot.st_gid, stat.S_IMODE(snapshot.st_mode)) == (0, 10001, 0o640)
             and all(item.name == "metrics.prom" or (

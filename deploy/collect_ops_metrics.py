@@ -37,7 +37,8 @@ class CollectionError(RuntimeError):
 
 def _run(arguments: list[str], repository: Path) -> str:
     tool = {
-        ("docker", "compose"): "Docker Compose",
+        ("docker", "ps"): "Docker ps",
+        ("docker", "inspect"): "Docker inspect",
         ("docker", "stats"): "Docker stats",
         ("openssl", "x509"): "OpenSSL",
     }.get(tuple(arguments[:2]), "Narzędzie operacyjne")
@@ -132,18 +133,19 @@ def tls_expiry(certificate: Path, repository: Path) -> float:
     return expiry.replace(tzinfo=timezone.utc).timestamp()
 
 
-def compose_metrics(repository: Path, env_file: Path) -> list[str]:
-    compose = [
-        "docker", "compose", "--env-file", str(env_file),
-        "-f", "compose.yaml", "-f", "compose.staging.yaml",
-        "-f", "compose.monitoring.yaml",
-    ]
-    rows = _json_rows(_run(compose + ["ps", "--all", "--format", "json"], repository))
+def compose_metrics(repository: Path) -> list[str]:
+    # Jednostka nie potrzebuje wtyczki Compose ani dostępu do pliku środowiska.
+    ids = _run(["docker", "ps", "-aq", "--filter", "label=com.docker.compose.project=radh-staging"],
+               repository).split()
+    fields = ('{"Name":{{json .Name}},"Service":{{json (index .Config.Labels "com.docker.compose.service")}},'
+              '"State":{{json .State.Status}},"Health":{{if .State.Health}}{{json .State.Health.Status}}'
+              '{{else}}""{{end}}}')
+    rows = _json_rows(_run(["docker", "inspect", "--format", fields, *ids], repository)) if ids else []
     by_service = {
         row.get("Service"): row for row in rows if row.get("Service") in SERVICES
     }
     names = [
-        row.get("Name") for row in by_service.values()
+        row["Name"].removeprefix("/") for row in by_service.values()
         if row.get("Name") and str(row.get("State", "")).lower() == "running"
     ]
     stats = {}
@@ -172,7 +174,7 @@ def compose_metrics(repository: Path, env_file: Path) -> list[str]:
         lines.append(_metric("radh_container_running", int(running), service=service))
         lines.append(_metric("radh_container_healthy", int(health in {"", "healthy"} and running), service=service))
         lines.append(_metric("radh_container_cpu_limit_cores", CPU_LIMITS[service], service=service))
-        usage = stats.get(row.get("Name"), {})
+        usage = stats.get((row.get("Name") or "").removeprefix("/"), {})
         if usage:
             memory_parts = str(usage.get("MemUsage", "")).split("/")
             if len(memory_parts) != 2:
@@ -183,7 +185,7 @@ def compose_metrics(repository: Path, env_file: Path) -> list[str]:
     return lines
 
 
-def collect(repository: Path, env_file: Path, certificate: Path, log_root: Path) -> str:
+def collect(repository: Path, certificate: Path, log_root: Path) -> str:
     filesystem = os.statvfs(log_root)
     lines = host_metrics()
     lines.extend((
@@ -195,7 +197,7 @@ def collect(repository: Path, env_file: Path, certificate: Path, log_root: Path)
         "# TYPE radh_tls_certificate_expiry_timestamp_seconds gauge",
         _metric("radh_tls_certificate_expiry_timestamp_seconds", tls_expiry(certificate, repository)),
     ))
-    lines.extend(compose_metrics(repository, env_file))
+    lines.extend(compose_metrics(repository))
     lines.extend((
         "# HELP radh_ops_metrics_generated_timestamp_seconds Czas ostatniego pełnego zebrania metryk.",
         "# TYPE radh_ops_metrics_generated_timestamp_seconds gauge",
@@ -211,16 +213,18 @@ def publish(
     directory = path.parent
     info = directory.lstat()
     if (not stat.S_ISDIR(info.st_mode) or directory.is_symlink()
-            or stat.S_IMODE(info.st_mode) != 0o750
+            or stat.S_IMODE(info.st_mode) not in (0o750, 0o2750)
             or (info.st_uid, info.st_gid) != (directory_uid, directory_gid)):
-        raise CollectionError("Katalog metryk wymaga root:10001, trybu 0750 i nie może być dowiązaniem.")
+        raise CollectionError("Katalog metryk wymaga root:10001, trybu 2750 lub 0750 i nie może być dowiązaniem.")
     with NamedTemporaryFile("w", encoding="utf-8", dir=directory, delete=False) as pending:
         temporary = Path(pending.name)
         try:
             pending.write(content)
             pending.flush()
             os.fsync(pending.fileno())
-            os.fchown(pending.fileno(), uid, gid)
+            current = os.fstat(pending.fileno())
+            if (current.st_uid, current.st_gid) != (uid, gid):
+                os.fchown(pending.fileno(), uid, gid)
             os.fchmod(pending.fileno(), 0o640)
             temporary.replace(path)
         finally:
@@ -231,7 +235,6 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Zbierz bezpieczne metryki stagingu RADH.")
     parser.add_argument("--repository", type=Path, required=True)
     parser.add_argument("--output", type=Path, default=Path("/var/lib/radh-monitoring/metrics.prom"))
-    parser.add_argument("--env-file", type=Path)
     parser.add_argument("--certificate", type=Path)
     parser.add_argument("--log-root", type=Path, default=Path("/var/log/journal"))
     args = parser.parse_args()
@@ -239,10 +242,9 @@ def main() -> int:
         print("Kolektor hosta wymaga konta root.", file=sys.stderr)
         return 1
     repository = args.repository.resolve()
-    env_file = args.env_file or repository / ".env.staging"
     certificate = args.certificate or repository / ".local/tls/server/server.pem"
     try:
-        publish(args.output, collect(repository, env_file, certificate, args.log_root))
+        publish(args.output, collect(repository, certificate, args.log_root))
     except CollectionError as error:
         print(f"FAIL: kolektor metryk: {error}", file=sys.stderr)
         return 1
