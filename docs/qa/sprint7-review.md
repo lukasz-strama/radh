@@ -33,7 +33,7 @@
 Sprint 5 raportował 3 lokalnie potwierdzone, 16 częściowych i 6 otwartych.
 Sprint 7 przypisuje status na podstawie wykonanego testu i osobno ujmuje
 niezależny odbiór. Dodatni pomiar bez zatwierdzenia to PENDING INDEPENDENT
-REVIEW. Obie klasyfikacje mierzą inny etap odbioru. Sprint 7: 25/25 ocenionych, 23 z dodatnim dowodem i oczekiwaniem na review, 2 FAIL.
+REVIEW. Obie klasyfikacje mierzą inny etap odbioru. Sprint 7: 25/25 ocenionych, 24 oczekujące na niezależny odbiór, 1 FAIL (G20). G24 ma potwierdzony włączony kanał, lecz brak potwierdzonego odbioru próbnego zgłoszenia.
 
 ## Obciążenie i izolacja
 
