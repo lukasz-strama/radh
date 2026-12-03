@@ -43,14 +43,28 @@ def verify_monitoring(compose, address, ca_file):
     client.request("GET", "/metrics", expected=(403,))
     client.request("GET", "/api/v1/targets", expected=(404,))
 
+    pending = "odpytywanie Prometheusa"
+
     def targets_and_series():
+        nonlocal pending
         rows = prom_api(compose, "/api/v1/targets")["data"]["activeTargets"]
         jobs = {row["labels"]["job"] for row in rows if row["health"] == "up"}
-        return (len(rows) == len(JOBS) and jobs == JOBS
-                and all(query(compose, name) for name in SERIES)
-                and bool(query(compose, "time() - radh_ops_metrics_generated_timestamp_seconds < 60")))
+        if len(rows) != len(JOBS) or jobs != JOBS:
+            absent = ", ".join(sorted(JOBS - jobs))
+            pending = f"cele Prometheusa bez stanu up: {absent}" if absent else "nieoczekiwana liczba celów"
+            return False
+        absent = [name for name in SERIES if not query(compose, name)]
+        if absent:
+            pending = "brak serii: " + ", ".join(absent)
+            return False
+        pending = "snapshot kolektora starszy niż 60 sekund"
+        return bool(query(compose, "time() - radh_ops_metrics_generated_timestamp_seconds < 60"))
 
-    wait_for(targets_and_series, "cele, serie i świeżość metryk")
+    print("Sprawdzam cele Prometheusa, serie i świeżość metryk (do 100 s).", flush=True)
+    try:
+        wait_for(targets_and_series, "cele, serie i świeżość metryk")
+    except OpsError as error:
+        raise OpsError(f"{error} Ostatni wynik: {pending}.") from None
     print("PASS monitoring: prywatny dostęp, cztery cele, metryki backendu i zasobów.")
 
 

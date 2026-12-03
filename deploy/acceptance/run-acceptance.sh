@@ -108,7 +108,16 @@ deploy() {
   fi
   systemctl is-active --quiet radh-monitoring-metrics.timer || die 'Najpierw skonfiguruj timer kolektora lub użyj --setup-host.'
   python3 deploy/init_secrets.py
-  python3 -m deploy.collect_ops_metrics --repository "$root"
+  if ! systemctl start radh-monitoring-metrics.service; then
+    systemctl show radh-monitoring-metrics.service -p Result -p ExecMainStatus
+    journalctl -u radh-monitoring-metrics.service --since '-1 min' --no-pager -o cat |
+      grep '^FAIL: kolektor metryk:' | tail -3 || true
+    die 'Usługa kolektora nie zapisała snapshotu. Sprawdź bieżący status powyżej.'
+  fi
+  local snapshot=/var/lib/radh-monitoring/metrics.prom
+  [[ -f "$snapshot" ]] && (( $(date +%s) - $(stat -c %Y "$snapshot") < 60 )) ||
+    die 'Usługa kolektora nie zapisała świeżego snapshotu.'
+  say 'PASS świeży snapshot z systemd.'
   if [[ ! -f "$store/$version.json" ]]; then "${release[@]}" build "$version"; fi
   "${release[@]}" deploy "$version"
   save_verification "$version" "$version-deploy"
@@ -312,7 +321,8 @@ all_stages() {
   confirm 'Pełny odbiór odtworzy staging, zakończy sesje, może skonfigurować journald i kolektor, zrotuje tokeny oraz sprawdzi kontrolowane alarmy.'
   approved=yes
   trap 'status=$?; trap - EXIT; set +e; (set -e; collect); exit "$status"' EXIT
-  if systemctl is-active --quiet radh-monitoring-metrics.timer; then
+  if systemctl is-active --quiet radh-monitoring-metrics.timer &&
+    cmp -s deploy/systemd/radh-monitoring-metrics.service /etc/systemd/system/radh-monitoring-metrics.service; then
     log_stage deploy "$a"
   else
     log_stage deploy "$a" --setup-host

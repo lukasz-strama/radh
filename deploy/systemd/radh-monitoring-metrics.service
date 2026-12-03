@@ -7,6 +7,7 @@ Requires=docker.service
 Type=oneshot
 User=root
 Group=root
+SupplementaryGroups=10001
 Environment=RADH_REPOSITORY=/opt/radh
 ExecStart=/usr/bin/python3 ${RADH_REPOSITORY}/deploy/collect_ops_metrics.py --repository ${RADH_REPOSITORY} --output /var/lib/radh-monitoring/metrics.prom
 NoNewPrivileges=true

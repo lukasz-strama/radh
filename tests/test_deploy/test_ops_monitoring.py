@@ -79,11 +79,14 @@ def test_monitoring_configuration_is_private_and_retained_for_at_most_seven_days
     prometheus = (root / "deploy/monitoring/prometheus.yml").read_text(encoding="utf-8")
     alerts = (root / "deploy/monitoring/alerts.yml").read_text(encoding="utf-8")
     journal = (root / "deploy/journald-radh.conf").read_text(encoding="utf-8")
+    collector_unit = (root / "deploy/systemd/radh-monitoring-metrics.service").read_text(encoding="utf-8")
     assert "ports:" not in compose
     assert "docker.sock" not in compose and "/proc" not in compose
     assert "--storage.tsdb.retention.time=7d" in compose
     assert "--data.retention=168h" in compose
     assert "MaxRetentionSec=7day" in journal
+    assert "SupplementaryGroups=10001\n" in collector_unit
+    assert "\nCapabilityBoundingSet=\n" in collector_unit
     assert "/internal/health/metrics" in prometheus
     assert "1209600" in alerts
     for forbidden in ("session_id", "token", "client_ip", "idempotency"):
