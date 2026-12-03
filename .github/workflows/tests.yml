@@ -53,29 +53,14 @@ jobs:
           PYTHONPATH: .
         run: python -m pytest backend/tests/unit --junitxml=backend-unit-results.xml
 
-      - name: Podsumowanie wyników
+      - name: Podsumowanie wyników (PASS/FAIL/SKIP/XFAIL osobno)
         if: always()
         run: |
-          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
-          import os
-          import xml.etree.ElementTree as ET
-
-          if not os.path.exists("pytest-results.xml"):
-              print("## Wyniki testów\n\nBrak raportu: testy nie zostały uruchomione.")
-          else:
-              suite = ET.parse("pytest-results.xml").getroot()
-              if suite.tag == "testsuites":
-                  suite = suite[0]
-              total = int(suite.get("tests", 0))
-              failures = int(suite.get("failures", 0))
-              errors = int(suite.get("errors", 0))
-              skipped = int(suite.get("skipped", 0))
-              passed = total - failures - errors - skipped
-              print("## Wyniki testów pytest\n")
-              print("| Zaliczone | Niezaliczone | Błędy | Pominięte/xfail |")
-              print("| ---: | ---: | ---: | ---: |")
-              print(f"| {passed} | {failures} | {errors} | {skipped} |")
-          PY
+          {
+            echo "## Wyniki testów pytest"
+            echo
+            python tests/qa_summary.py --list skip,xfail,fail,error,xpass pytest-results.xml backend-unit-results.xml || true
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Zapisz raport testów
         if: always()

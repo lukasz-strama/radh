@@ -89,6 +89,15 @@ jobs:
           RADH_E2E_ARTIFACTS: e2e-artifacts
         run: python -m pytest tests/test_ui_e2e --junitxml=e2e-results.xml
 
+      - name: Podsumowanie E2E (PASS/FAIL/SKIP/XFAIL osobno)
+        if: always()
+        run: |
+          {
+            echo "## Wyniki E2E UI — ${{ matrix.browser }}"
+            echo
+            python tests/qa_summary.py --list skip,xfail,fail,error,xpass e2e-results.xml || true
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Zapisz zrzuty ekranu i wyniki
         if: always()
         uses: actions/upload-artifact@v4
