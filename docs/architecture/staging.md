@@ -109,6 +109,10 @@ pozostaw na lokalnym gnieździe Unix. Na VM nie konfiguruj listenerów TCP
 
 ## CA, zaufanie i start usług
 
+Zestawy przeznaczone do odbioru stagingowego uruchamiaj zgodnie z
+[procedurą budowania, aktualizacji i rollbacku](release-operations.md).
+Poniższy start bez manifestu służy do pierwszej kontroli konfiguracji VM.
+
 ```sh
 cp -n .env.staging.example .env.staging
 ${EDITOR:-vi} .env.staging
@@ -213,8 +217,8 @@ testu starego TLS i pozwala wysłać ClientHello. Lokalny błąd klienta
 bez próby negocjacji wymaga powtórzenia z klienta obsługującego daną wersję.
 Test `inna.test` ma zostać odrzucony z powodu niezgodności hostname.
 
-Na VM lub innym kontrolowanym kliencie z checkoutem RADH uruchom istniejący
-smoke RSA i classic DH. Domyślna konfiguracja węzłów ma
+Na VM lub innym kontrolowanym kliencie z checkoutem RADH uruchom
+smoke RSA oraz klasycznego i uwierzytelnionego DH. Domyślna konfiguracja węzłów ma
 `RADH_DIAGNOSTICS=0`. Opcję `--diagnostics` użyj po jawnym opt-in węzłów.
 Smoke przypina prywatny IPv4, używa `radh.test` w SNI i weryfikuje zaufanie
 tylko do podanego CA.

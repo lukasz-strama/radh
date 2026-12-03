@@ -1,5 +1,30 @@
 # Weryfikacja wdrożenia RADH
 
+## Utwardzenie, obrazy i rollback — #120
+
+Weryfikacja z 2026-12-03 na Fedorze 44 x86_64, Python 3.14.10, Compose
+5.6.0. Testowano zmiany na gałęzi `chore/120-deployment-hardening`, na bazie
+`d4aed8b1cd75995d2d6de392126a5cde271b87cd`.
+
+| Kontrola | Wynik |
+| --- | --- |
+| Digesty baz Python, Node i Nginx | PASS. Indeksy Docker Hub zbadane po treści i nagłówku rejestru dla `amd64` oraz `arm64`. |
+| Model Compose lokalny, LAN i staging | PASS. Sprawdzono składnię i znormalizowany model stagingu pod kątem polityki przed uruchomieniem. |
+| Pytest narzędzi deploy, RSA liczbowego i tekstowego, transkryptów oraz węzłów uwierzytelnionych | PASS. 197 testów, z dostępem do tymczasowych socketów loopback. Pierwsza próba w sandboxie zgłosiła 89 błędów setupu socketów. |
+| Nowy smoke RSA i uwierzytelnionego DH oraz utrata sesji po restarcie | PASS. Dwa testy na rzeczywistym backendzie i węzłach przez HTTP loopback. Próba w sandboxie zgłosiła błąd setupu socketu. |
+| Frontend, w tym reakcja na zmianę epoki | PASS. 49 testów Vitest z `dhApi.unit.test.tsx` i `releaseGate.test.tsx`. |
+| Kompilacja CryptoCore i CTest | PASS. 2/2 testy CTest. |
+| `git diff --check` oraz składnia skryptów deploy | PASS. |
+| Build obrazów, pełny smoke przez Nginx/HTTPS i raport faktycznych kontenerów G16 | NOT RUN. Socket Docker Engine zwrócił odmowę dostępu. |
+| SBOM i skany aktualnych obrazów z triage (G20) | NOT RUN. Brak lokalnego dostępu do Dockera i Trivy. |
+| Eksport/import rzeczywistej pary, A → B → A, utrata sesji w przeglądarce (G23) | NOT RUN. Wymaga uzgodnionego okna na dedykowanej VM. |
+
+[Instrukcja odbioru operatorskiego, polecenia i dowody dla QA](release-operations.md)
+zawiera sposób zapisania manifestów, wyników `docker inspect`, raportów
+smoke, wyników skanowania i potwierdzenia przywrócenia dokładnych image ID.
+Testy danych kontrolnych audytora nie stanowią dowodu rzeczywistego G16.
+Ostateczny odbiór G16, G20 i G23 należy do QA i operatora.
+
 ## Staging HTTPS — #119
 
 Próby wykonano 2026-12-01. Testy lokalne uruchomiono na Fedora 44

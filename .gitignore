@@ -792,5 +792,6 @@ test-results/
 # Lokalne poświadczenia Compose, nigdy w Git.
 /.local/secrets/
 /.local/tls/
+/.local/releases/
 
 frontend/e2e-artifacts/

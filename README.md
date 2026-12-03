@@ -39,6 +39,9 @@ Wariant stagingowy uruchamia te same pięć usług na dedykowanej VM i udostępn
 konfigurację VM, firewall, lokalne CA, uruchomienie i próby z klienta.
 [Lokalny staging z HTTPS](docs/architecture/staging.md)
 
+Wersje do odbioru stagingowego zapisują parę lokalnych obrazów i manifest.
+[Budowanie wersji, kontrola runtime i rollback](docs/architecture/release-operations.md)
+
 Wymagany rootful Docker Engine z działającym `sudo docker compose` i Python 3.11+.
 Z katalogu repozytorium:
 
