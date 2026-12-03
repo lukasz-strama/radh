@@ -1,0 +1,16 @@
+route:
+  receiver: local-operator
+  group_by: [alertname, service, role]
+  group_wait: 5s
+  group_interval: 30s
+  repeat_interval: 4h
+
+receivers:
+  - name: local-operator
+    webhook_configs:
+      - url: http://alert-receiver:9099/alerts
+        send_resolved: true
+
+inhibit_rules:
+  - source_matchers: ['alertname="RadhBackendUnavailable"']
+    target_matchers: ['alertname="RadhRoleUnavailable"']

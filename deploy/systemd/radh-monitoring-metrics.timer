@@ -1,0 +1,13 @@
+[Unit]
+Description=Refresh RADH staging metrics every 15 seconds
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=15s
+AccuracySec=1s
+RandomizedDelaySec=2s
+Persistent=true
+Unit=radh-monitoring-metrics.service
+
+[Install]
+WantedBy=timers.target

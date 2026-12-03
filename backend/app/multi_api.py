@@ -1,15 +1,20 @@
 """Publiczny kontrakt właściciela i oddzielne uwierzytelnione operacje węzłów."""
 
+import ipaddress
+from pathlib import Path
+
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response, Security
 from fastapi.security import HTTPBearer
 from pydantic import ValidationError
+from starlette.responses import PlainTextResponse
 
 from .api import get_crypto_core
 from .coordinator_http import Runtime, bearer, runtime
 from .coordinator_limits import reject
 from .models import ErrorResponse
+from .metrics import render as render_metrics
 from .multi_models import (
     AuthenticationState, Create, Created, Discovery, Events, Failure, Heartbeat,
     HeartbeatRequest, HexId, Inbox, Interceptions, MalloryReport, MessageId,
@@ -256,3 +261,30 @@ def ready(rt: RT):
     with rt.crypto.slot():
         get_crypto_core()
     return {"status": "ready"}
+
+
+@health.get("/metrics", include_in_schema=False, response_class=PlainTextResponse)
+def metrics(rt: RT):
+    return PlainTextResponse(
+        render_metrics(rt), media_type="text/plain; version=0.0.4; charset=utf-8",
+    )
+
+
+@health.post("/canary-5xx", include_in_schema=False)
+def monitoring_canary(request: Request):
+    """Jednorazowy alarm 5xx, dostępny tylko po uzbrojeniu wewnątrz kontenera."""
+
+    try:
+        client = ipaddress.ip_address((request.client or ("", 0))[0])
+    except ValueError:
+        reject(404, "NOT_FOUND")
+    if not client.is_loopback:
+        reject(404, "NOT_FOUND")
+    marker = Path("/tmp/radh-monitoring-5xx-canary")
+    try:
+        marker.unlink()
+    except FileNotFoundError:
+        reject(404, "NOT_FOUND")
+    except OSError:
+        reject(503, "MONITORING_CANARY")
+    reject(503, "MONITORING_CANARY", "Kontrolowany test alarmu monitoringu.")

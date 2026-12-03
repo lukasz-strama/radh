@@ -1,0 +1,135 @@
+name: radh-staging
+
+x-journald: &journald
+  driver: journald
+  options:
+    tag: "radh-staging/{{.Name}}"
+
+x-monitor-runtime: &monitor-runtime
+  image: radh-runtime:${RADH_IMAGE_TAG:-staging}
+  user: "10001:10001"
+  read_only: true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,size=8m,mode=1777
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  networks: [monitoring]
+  restart: unless-stopped
+  stop_grace_period: 10s
+  pids_limit: 32
+  mem_limit: 64m
+  cpus: 0.20
+  logging: *journald
+
+services:
+  backend:
+    logging: *journald
+  alice:
+    logging: *journald
+  bob:
+    logging: *journald
+  mallory:
+    logging: *journald
+  web:
+    logging: *journald
+
+  ops-metrics:
+    <<: *monitor-runtime
+    command: [python, /opt/radh/deploy/metrics_file_server.py]
+    volumes:
+      - type: bind
+        source: /var/lib/radh-monitoring
+        target: /var/lib/radh-monitoring
+        read_only: true
+        bind: {create_host_path: false, selinux: z}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9108/metrics', timeout=2).read()"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+
+  alert-receiver:
+    <<: *monitor-runtime
+    command: [python, /opt/radh/deploy/alert_receiver.py]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9099/healthz', timeout=2).read()"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    user: "65534:65534"
+    read_only: true
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --data.retention=168h
+      - --web.listen-address=0.0.0.0:9093
+      - --log.level=warn
+    volumes:
+      - ./deploy/monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro,z
+    tmpfs:
+      - /alertmanager:rw,noexec,nosuid,size=16m,uid=65534,gid=65534,mode=0700
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [monitoring]
+    restart: unless-stopped
+    depends_on:
+      alert-receiver:
+        condition: service_healthy
+    pids_limit: 32
+    mem_limit: 64m
+    cpus: 0.20
+    logging: *journald
+    healthcheck:
+      test: [CMD, wget, -q, --spider, "http://127.0.0.1:9093/-/healthy"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    user: "65534:65534"
+    read_only: true
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=1GB
+      - --web.listen-address=0.0.0.0:9090
+      - --log.level=warn
+    volumes:
+      - ./deploy/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro,z
+      - ./deploy/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro,z
+      - ./deploy/monitoring/alerts.test.yml:/etc/prometheus/alerts.test.yml:ro,z
+      - prometheus-data:/prometheus
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=8m,uid=65534,gid=65534,mode=0700
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [monitoring, services]
+    restart: unless-stopped
+    depends_on:
+      alertmanager:
+        condition: service_started
+      ops-metrics:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    pids_limit: 64
+    mem_limit: 256m
+    cpus: 0.50
+    logging: *journald
+    healthcheck:
+      test: [CMD, wget, -q, --spider, "http://127.0.0.1:9090/-/healthy"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+
+networks:
+  monitoring:
+    internal: true
+
+volumes:
+  prometheus-data: {}

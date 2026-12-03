@@ -157,6 +157,25 @@ class Coordinator:
         with self.lock:
             self._cleanup_locked()
 
+    def metrics_snapshot(self):
+        """Zwróć wyłącznie agregaty o stałych etykietach, bez ID i parametrów."""
+
+        with self.lock:
+            now = self.clock()
+            sessions = {state: 0 for state in (
+                "created", "running", "completed", "failed", "cancelled", "expired",
+            )}
+            for record in self.records.values():
+                with record.lock:
+                    state = record.view.status
+                    if state in sessions:
+                        sessions[state] += 1
+            nodes = {
+                role: role in self.leases and now < self.leases[role].deadline
+                for role in ROLES
+            }
+            return sessions, nodes
+
     def _owner(self, sid, token):
         record = self.records.get(sid)
         tombstone = self.tombstones.get(sid)

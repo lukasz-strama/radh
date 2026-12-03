@@ -124,7 +124,20 @@ staging up -d --wait
 staging ps
 ```
 
-`staging config` ma wykazać dokładnie pięć usług, dwa mapowania web
+Dla odbioru #124 używaj pełnej funkcji `ops` z trzecią nakładką i wykonaj
+instalację hostowego timera zgodnie z
+[runbookiem monitoringu](../operations/monitoring.md):
+
+```sh
+ops() { sudo docker compose --env-file .env.staging \
+  -f compose.yaml -f compose.staging.yaml -f compose.monitoring.yaml "$@"; }
+ops config --quiet
+ops up -d --wait
+ops ps
+```
+
+`staging config` bez nakładki monitoringu ma wykazać dokładnie pięć usług, a
+`ops config` dziewięć usług. Oba warianty mają dokładnie dwa mapowania web
 (`IP:80 → 8080/tcp` i `IP:443 → 8443/tcp`), brak mapowania 8080 na hoście
 oraz brak publikacji portów backendu i węzłów.
 
@@ -286,7 +299,7 @@ krótkotrwałym certyfikacie można powtórzyć bez zmiany certyfikatu VM:
 python3 -m pytest -q tests/test_deploy/test_staging_tls.py::test_init_renew_and_expiry
 ```
 
-Problemy uruchomieniowe lokalizuj przez `staging ps`,
+Problemy uruchomieniowe lokalizuj przez `staging ps` (albo `ops ps` dla #124),
 `staging logs --tail=80 web backend alice bob mallory` i
 `staging run --rm --no-deps web -t`. Przy odmowie odczytu PEM sprawdź
 `sudo ls -ldZ .local/tls/server` i `sudo ls -lZ .local/tls/server`.

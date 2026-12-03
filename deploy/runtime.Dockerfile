@@ -21,6 +21,6 @@ COPY --from=builder /install /usr/local
 COPY --from=builder /build/out/libradh_crypto_core.so /opt/radh/lib/libradh_crypto_core.so
 COPY backend/ backend/
 COPY nodes/ nodes/
-COPY deploy/healthcheck.py deploy/node-entrypoint.sh deploy/
+COPY deploy/healthcheck.py deploy/node-entrypoint.sh deploy/metrics_file_server.py deploy/alert_receiver.py deploy/
 USER 10001:10001
 CMD ["python", "-m", "uvicorn", "app.main:app", "--app-dir", "backend", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log", "--proxy-headers", "--limit-concurrency", "64", "--timeout-keep-alive", "5"]

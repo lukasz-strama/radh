@@ -2,6 +2,9 @@
 
 **RADH** to demonstrator kryptosystemu RSA oraz wymiany kluczy Diffiego–Hellmana, realizowany w ramach przedmiotu *Podstawy kryptografii i kodowania*.
 
+Runbook stagingowego monitoringu, alarmów i bezpiecznych logów:
+[docs/operations/monitoring.md](docs/operations/monitoring.md).
+
 ## Cel projektu
 
 Celem jest stworzenie aplikacji edukacyjnej umożliwiającej poznanie zasad działania algorytmów RSA i Diffiego–Hellmana, wizualizację obliczeń kryptograficznych oraz przeprowadzanie eksperymentów związanych z bezpieczeństwem komunikacji.
