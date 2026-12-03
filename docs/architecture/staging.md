@@ -62,6 +62,14 @@ zamierzone połączenie, sprawdź reguły i liczniki obu zapór.
 [Docker i firewall](https://docs.docker.com/engine/network/packet-filtering-firewalls/) ·
 [Kolejność haków Netfilter](https://wiki.nftables.org/wiki-nftables/index.php/Netfilter_hooks)
 
+Smoke uruchamiany na samej VM łączy się z jej adresem stagingowym. Odpowiedź
+od kontenera przechodzi przez most Dockera i przed odwróceniem NAT nadal ma
+adres VM jako cel. Reguła przed blokadą innych interfejsów dopuszcza wyłącznie
+kierunek odpowiedzi w ustanowionym połączeniu po DNAT, którego pierwotny adres
+źródłowy i docelowy to adres VM, a port docelowy to TCP 80 lub 443. Przy
+aktualizacji istniejącego pliku zachowaj lokalne wartości interfejsu, adresów
+i ewentualną regułę SSH. Porównaj pliki i dodaj regułę przed pierwszym `drop`.
+
 ```sh
 sudo install -m 0600 deploy/staging-firewall.nft.example /etc/radh-staging.nft
 sudoedit /etc/radh-staging.nft

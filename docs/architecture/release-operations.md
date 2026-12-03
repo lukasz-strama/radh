@@ -18,13 +18,18 @@ Manifest `.local/releases/<wersja>.json` zawiera identyfikator wydania, pełny
 Git SHA, czas rozpoczęcia budowy UTC, platformę, przypięte referencje baz,
 referencje i lokalne image ID obu obrazów oraz SHA-256 znormalizowanego modelu
 uruchomieniowego Compose. Każdy obraz otrzymuje te same metadane OCI wersji,
-rewizji i czasu oraz własną etykietę wariantu. Lokalny image ID to skrót
-konfiguracji obrazu. `repo_digests` przechowuje znane skróty manifestów
+rewizji i czasu oraz własną etykietę wariantu. Lokalny image ID pochodzi z
+`docker image inspect`. Klasyczny magazyn obrazów używa skrótu konfiguracji,
+a magazyn containerd skrótu manifestu lub indeksu OCI. `repo_digests`
+przechowuje znane skróty manifestów
 rejestrowych i może być pustą listą. Digest obrazu bazowego wskazuje indeks
 wieloplatformowy. Żadna z tych wartości nie zastępuje Git SHA.
 
 Rollback akceptuje bieżący model Compose tylko wtedy, gdy zgadza się z zapisanym
-odciskiem. Projekt, sieci, porty, zmienne, limity, ścieżki mountów i opt-in
+odciskiem. Odcisk pomija referencje obrazów, instrukcje budowania i sekcje
+szablonów `x-*`. Rozwinięte ustawienia usług pozostają objęte kontrolą.
+Starsze manifesty z odciskiem uwzględniającym szablony można zweryfikować
+przy użyciu tagu ich własnego wydania. Projekt, sieci, porty, zmienne, limity, ścieżki mountów i opt-in
 diagnostyki uczestniczą w porównaniu. Treść plików sekretów i TLS nie jest
 odczytywana przez narzędzie wydaniowe. Zmiana zawartości tych plików w tym samym
 miejscu pozostaje zgodna z rollbackiem. Przy zmianie katalogu checkoutu lub
@@ -83,6 +88,10 @@ flagami.
    zmianę zawartości co najmniej jednego obrazu i kompatybilny model Compose.
    Git SHA, tagi i image ID obu zestawów zapisz w protokole. Samo ponowne
    tagowanie lub zmiana metadanych nie wystarczą jako próba aktualizacji.
+   Gdy celem jest wyłącznie próba operatorska, możesz zbudować B z lokalnego
+   commita na VM. Dodaj tekstowe pliki kontrolne do `backend/` i `frontend/public/`.
+   Po aktualizacji sprawdź ich obecność w obu uruchomionych obrazach, a po
+   rollbacku ich brak. Taki commit pozostaje lokalnym artefaktem próby.
 3. Po wdrożeniu B wróć do karty. Zapisz komunikat „Serwer uruchomił się
    ponownie. Rozpocznij nową sesję.” i utwórz nową sesję. Powtórz próbę po
    rollbacku. Przy aktywnej sesji kontrolnej skrypt sprawdza zmianę epoki,
@@ -135,8 +144,10 @@ sudo python3 -m deploy.release import rc-a
 sudo python3 -m deploy.release --ca-file .local/tls/ca.crt rollback rc-a
 ```
 
-Import weryfikuje sumę przed `docker image load`, sprawdza oba tagi, image ID,
-etykiety OCI i target staging. Wykrywa próbę nadpisania innego obrazu pod tym
+Import weryfikuje sumę przed `docker image load`. Walidacja sprawdza oba tagi i
+image ID oraz zgodność konfiguracji wariantu z indeksem OCI, jeśli archiwum
+go zawiera. Po imporcie skrypt ponownie sprawdza lokalne image ID, etykiety OCI
+i target staging. Wykrywa próbę nadpisania innego obrazu pod tym
 samym tagiem. Na docelowej VM trzeba przygotować aktualne reguły firewalla,
 uprawnienia, certyfikaty i tokeny oraz uzyskać ten sam model uruchomieniowy.
 Narzędzie nigdy nie zapisuje ich w archiwum obrazów.

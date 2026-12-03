@@ -8,6 +8,8 @@ flush table inet radh_staging
 table inet radh_staging {
     chain before_docker_dnat {
         type filter hook prerouting priority -150; policy accept;
+        # Odpowiedzi po DNAT dla połączeń zainicjowanych przez VM do własnego proxy.
+        iifname != "lo" iifname != $staging_nic ip daddr $staging_ip ct state established ct direction reply ct status dnat ct original ip saddr $staging_ip ct original ip daddr $staging_ip ct original protocol tcp ct original proto-dst { 80, 443 } counter accept
         iifname != "lo" iifname != $staging_nic ip daddr $staging_ip counter drop
         iifname $staging_nic ct state established,related accept
         iifname $staging_nic ip daddr $staging_ip ip saddr $client_net tcp dport { 80, 443 } counter accept

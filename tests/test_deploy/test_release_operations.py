@@ -126,6 +126,30 @@ def test_compose_compatibility_hash_covers_mounts_limits_and_networks():
     assert release.compose_fingerprint(candidate) != release.compose_fingerprint(original)
 
 
+def test_compose_fingerprint_ignores_extension_templates_with_interpolated_nested_tags():
+    original = {
+        "services": {"backend": {"image": "radh-runtime:rc-a", "read_only": True}},
+        "x-runtime": {"image": "radh-runtime:rc-a", "read_only": True},
+        "x-node": {"image": "radh-runtime:rc-a"},
+        "networks": {"services": {"internal": True}},
+    }
+    candidate = copy.deepcopy(original)
+    for service in (candidate["services"]["backend"], candidate["x-runtime"], candidate["x-node"]):
+        service["image"] = "radh-runtime:rc-b"
+    assert release.compose_fingerprint(original) == release.compose_fingerprint(candidate)
+    assert release.compose_fingerprint(original, include_extensions=True) != release.compose_fingerprint(
+        candidate, include_extensions=True
+    )
+
+    for model in (original, candidate):
+        manifest = {"compose_sha256": release.compose_fingerprint(model, include_extensions=True)}
+        release.check_compose_fingerprint(manifest, model)
+        changed = copy.deepcopy(model)
+        changed["services"]["backend"]["read_only"] = False
+        with pytest.raises(runtime.OpsError, match="Model Compose różni się"):
+            release.check_compose_fingerprint(manifest, changed)
+
+
 def test_declines_http_web_artifact():
     manifest = {"version": "rc-a", "git_sha": REVISION, "built_at": "2026-12-03T11:00:00+00:00"}
     image = {"Config": {"Labels": {
@@ -140,7 +164,7 @@ def test_declines_http_web_artifact():
         release.image_metadata(image, "web", manifest)
 
 
-def make_archive(path, configs, extra_tag=False):
+def make_archive(path, configs, extra_tag=False, extra_members=None):
     entries = []
     with tarfile.open(path, "w") as archive:
         def add(name, value):
@@ -155,6 +179,8 @@ def make_archive(path, configs, extra_tag=False):
         if extra_tag:
             entries[0]["RepoTags"].append("different:tag")
         add("manifest.json", json.dumps(entries).encode())
+        for name, value in (extra_members or {}).items():
+            add(name, value)
 
 
 def test_archive_checks_both_configs_and_exact_tags(tmp_path):
@@ -171,6 +197,52 @@ def test_archive_checks_both_configs_and_exact_tags(tmp_path):
     make_archive(path, configs)
     with pytest.raises(runtime.OpsError, match="dokładnej pary"):
         release.validate_archive(path, manifest)
+
+
+@pytest.mark.parametrize("index_targets", [False, True])
+def test_archive_checks_containerd_targets_and_legacy_configs(tmp_path, index_targets):
+    configs = {"radh-runtime:a": b'{"a":1}', "radh-web:a": b'{"b":2}'}
+    members, descriptors, records = {}, [], {}
+
+    def blob(record):
+        body = json.dumps(record).encode()
+        identifier = hashlib.sha256(body).hexdigest()
+        members["blobs/sha256/" + identifier] = body
+        return "sha256:" + identifier
+
+    for kind, (tag, config) in zip(("runtime", "web"), configs.items()):
+        config_id = "sha256:" + hashlib.sha256(config).hexdigest()
+        target = blob({"config": {"digest": config_id}})
+        if index_targets:
+            target = blob({"manifests": [
+                {"digest": target, "platform": {"os": "linux", "architecture": "amd64"}},
+                {"digest": "sha256:" + "f" * 64, "platform": {"os": "unknown", "architecture": "unknown"}},
+            ]})
+        descriptors.append({"digest": target, "annotations": {"io.containerd.image.name": "docker.io/library/" + tag}})
+        records[kind] = {"reference": tag, "id": target, "platform": "linux/amd64"}
+    members["index.json"] = json.dumps({"manifests": descriptors}).encode()
+    path = tmp_path / "oci.tar"
+    manifest = {"images": records}
+    make_archive(path, configs, extra_members=members)
+    release.validate_archive(path, manifest)
+
+    configs["radh-web:a"] = b'{"x":3}'
+    make_archive(path, configs, extra_members=members)
+    with pytest.raises(runtime.OpsError, match="różne konfiguracje"):
+        release.validate_archive(path, manifest)
+
+
+def test_archive_rejects_extra_oci_tags_even_with_matching_docker_index(tmp_path):
+    configs = {"radh-runtime:a": b'{"a":1}', "radh-web:a": b'{"b":2}'}
+    records = {name: {"reference": tag, "id": "sha256:" + hashlib.sha256(config).hexdigest(),
+                      "platform": "linux/amd64"}
+               for name, (tag, config) in zip(("runtime", "web"), configs.items())}
+    others = {"manifests": [{"digest": records["web"]["id"],
+                             "annotations": {"io.containerd.image.name": "docker.io/library/extra:tag"}}]}
+    path = tmp_path / "extra.tar"
+    make_archive(path, configs, extra_members={"index.json": json.dumps(others).encode()})
+    with pytest.raises(runtime.OpsError, match="dokładnej pary tagów"):
+        release.validate_archive(path, {"images": records})
 
 
 def test_rollback_requires_matched_receipt_before_compose_or_docker(tmp_path, monkeypatch):

@@ -61,13 +61,24 @@ def reference(kind, version):
     return f"radh-{kind}:{version}"
 
 
-def compose_fingerprint(model):
-    # Wersja i instrukcje budowania zmieniają się między zestawami. Model uruchomienia ma być ten sam.
-    runtime = {**model, "services": {
+def compose_fingerprint(model, *, include_extensions=False):
+    # Compose zwraca też sekcje x-* z szablonami zawierającymi tagi obrazów.
+    # Rozwinięte ustawienia usług są już w services i podlegają porównaniu.
+    runtime = {key: value for key, value in model.items() if include_extensions or not key.startswith("x-")}
+    runtime["services"] = {
         name: {key: value for key, value in service.items() if key not in ("image", "build")}
         for name, service in model["services"].items()
-    }}
+    }
     return digest(runtime)
+
+
+def check_compose_fingerprint(manifest, model):
+    matches = (
+        compose_fingerprint(model),
+        compose_fingerprint(model, include_extensions=True),
+    )
+    require(manifest["compose_sha256"] in matches,
+            "Model Compose różni się od manifestu. Przywróć zgodną, nadal zatwierdzoną konfigurację stagingu.")
 
 
 def stage_model(compose, version):
@@ -205,8 +216,7 @@ def backend_epoch(client):
 def deploy(compose, version, ca_file, *, rollback):
     manifest = load_manifest(version, verified=rollback)
     model, address, diagnostics = stage_model(compose, version)
-    require(manifest["compose_sha256"] == compose_fingerprint(model),
-            "Model Compose różni się od manifestu. Przywróć zgodną, nadal zatwierdzoną konfigurację stagingu.")
+    check_compose_fingerprint(manifest, model)
     check_images(manifest)
     client = Client("https://radh.test", ca_file, address)
     old_epoch = None
@@ -243,17 +253,72 @@ def deploy(compose, version, ca_file, *, rollback):
                 print("Nie można posprzątać własnej sesji kontrolnej; zadziała TTL.")
 
 
-def validate_archive(path, manifest):
-    expected = {record["reference"]: record["id"] for record in manifest["images"].values()}
-    with tarfile.open(path, "r:*") as archive:
-        entries = json.load(archive.extractfile("manifest.json"))
-        actual = {}
-        for entry in entries:
+def archive_reference(name):
+    return name.removeprefix("docker.io/library/")
+
+
+def docker_archive_configs(archive):
+    configs = {}
+    with archive.extractfile("manifest.json") as index:
+        for entry in json.load(index):
             refs = entry["RepoTags"]
-            require(len(refs) == 1 and refs[0] not in actual, "Archiwum zawiera nieoczekiwane tagi.")
+            require(len(refs) == 1, "Archiwum zawiera nieoczekiwane tagi.")
+            reference = archive_reference(refs[0])
+            require(reference not in configs, "Archiwum zawiera powtórzony tag.")
             with archive.extractfile(entry["Config"]) as config:
-                actual[refs[0]] = "sha256:" + hashlib.file_digest(config, "sha256").hexdigest()
-    require(actual == expected, "Archiwum nie zawiera dokładnej pary obrazów z manifestu.")
+                configs[reference] = "sha256:" + hashlib.file_digest(config, "sha256").hexdigest()
+    return configs
+
+
+def oci_archive_blob(archive, identifier):
+    require(IMAGE_ID.fullmatch(identifier), "Niepoprawny digest rekordu OCI.")
+    member = archive.getmember("blobs/sha256/" + identifier.removeprefix("sha256:"))
+    require(member.isfile() and member.size <= 1024**2, "Niepoprawny rozmiar metadanych OCI.")
+    with archive.extractfile(member) as stream:
+        content = stream.read()
+    require("sha256:" + hashlib.sha256(content).hexdigest() == identifier,
+            "Digest zapisanych metadanych OCI jest niezgodny.")
+    return json.loads(content)
+
+
+def oci_runtime_config(archive, identifier, platform):
+    target = oci_archive_blob(archive, identifier)
+    if "manifests" in target:
+        system, architecture = platform.split("/")
+        candidates = [
+            item for item in target["manifests"]
+            if item.get("platform", {}).get("os") == system
+            and item.get("platform", {}).get("architecture") == architecture
+        ]
+        require(len(candidates) == 1, "Indeks OCI nie zawiera jednoznacznego obrazu dla platformy.")
+        target = oci_archive_blob(archive, candidates[0]["digest"])
+    return target["config"]["digest"]
+
+
+def validate_archive(path, manifest):
+    expected = {record["reference"]: record for record in manifest["images"].values()}
+    with tarfile.open(path, "r:*") as archive:
+        configs = docker_archive_configs(archive)
+        require(configs.keys() == expected.keys(), "Archiwum nie zawiera dokładnej pary obrazów z manifestu.")
+        try:
+            index = archive.extractfile("index.json")
+        except KeyError:
+            index = None
+        targets = {}
+        if index is not None:
+            with index:
+                for entry in json.load(index)["manifests"]:
+                    name = archive_reference(entry["annotations"]["io.containerd.image.name"])
+                    require(name not in targets, "Indeks OCI zawiera powtórzony tag.")
+                    targets[name] = entry["digest"]
+            require(targets.keys() == expected.keys(), "Indeks OCI nie zawiera dokładnej pary tagów.")
+        for name, record in expected.items():
+            # Klasyczny magazyn używa skrótu konfiguracji, containerd skrótu deskryptora obrazu.
+            if targets:
+                require(oci_runtime_config(archive, targets[name], record["platform"]) == configs[name],
+                        "Indeksy Docker i OCI wskazują różne konfiguracje obrazu.")
+            require(record["id"] in (configs[name], targets.get(name)),
+                    "Archiwum nie zawiera dokładnej pary obrazów z manifestu.")
 
 
 def archive_images(version, *, importing):
