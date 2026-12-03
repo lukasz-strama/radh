@@ -39,14 +39,16 @@ def test_dh_idle_layout(page, width, mode):
     page.wait(lambda: (page.find(".dh-party--mallory") is not None) if mode == "mitm" else True)
     assert_layout_ok(page, f"dh-{mode}-idle")
     parties = boxes(page, ".dh-parties > *")
-    assert len(parties) == 3
+    # Uczestnicy i kanały ze strzałkami między nimi (#126):
+    # zwykła wymiana Alice | kanał | Bob, MITM Alice | kanał | Mallory | kanał | Bob.
+    assert len(parties) == (5 if mode == "mitm" else 3)
     form = boxes(page, "#view-dh aside.panel")[0]
     scene = boxes(page, "#view-dh .dh-scene")[0]
     if width < 768:
         assert all(b["top"] >= a["bottom"] - 1 for a, b in zip(parties, parties[1:])), \
-            "na telefonie Alice/środek/Bob jeden pod drugim"
+            "na telefonie uczestnicy i kanały jeden pod drugim"
         assert form["bottom"] <= scene["top"] + 1, "na telefonie formularz nad przebiegiem sesji"
     if width >= 1440:
-        assert len({round(p["top"]) for p in parties}) == 1, "na desktopie Alice/środek/Bob w jednym rzędzie"
+        assert len({round(p["top"]) for p in parties}) == 1, "na desktopie uczestnicy i kanały w jednym rzędzie"
         assert form["left"] >= scene["right"] - 1, "na desktopie formularz obok przebiegu"
     page.screenshot(f"dh-{mode}-idle")

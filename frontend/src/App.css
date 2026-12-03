@@ -1,5 +1,7 @@
 .app {
-  max-width: 1100px;
+  /* Szerzej niż wcześniej (1100 px), żeby w MITM między panelami zmieściły się kanały
+     ze strzałkami, a Alice, Mallory i Bob zachowali dotychczasową szerokość (#126). */
+  max-width: 1280px;
   margin: var(--space-6) auto;
 }
 
@@ -283,6 +285,65 @@
   min-height: var(--touch-target);
 }
 
+/* Baner bety (G25): jedna linia ostrzeżenia, zasady do rozwinięcia */
+.beta-banner {
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  border-left: var(--border-accent) solid var(--color-warning);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-warning) 10%, transparent);
+}
+
+.beta-banner-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+  margin: 0;
+}
+
+/* Linki w banerze jako wygodne cele dotykowe, także „GitHub Issues” w zasadach */
+.beta-banner a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  white-space: nowrap;
+}
+
+.beta-rules summary {
+  min-height: var(--touch-target);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  color: var(--color-accent);
+}
+
+.beta-rules ul {
+  margin: 0 0 var(--space-2);
+  padding-left: var(--space-4);
+}
+
+.beta-rules p {
+  margin: 0;
+}
+
+/* Cel eksperymentu i punkt startowy pod tytułem zakładki */
+.intro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border-left: var(--border-accent) solid var(--color-accent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-accent) 6%, transparent);
+}
+
+.intro p {
+  margin: 0;
+}
+
 /* Wymiana kluczy DH */
 /* Sesja po lewej (jak ekran w RSA), panel parametrów po prawej */
 .dh-scene {
@@ -311,38 +372,73 @@
 /* Alice | kanał | Bob; na wąskim ekranie wszystko jedno pod drugim */
 .dh-parties {
   display: grid;
-  grid-template-columns: 1fr 120px 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   gap: var(--space-2);
 }
 
-/* Kanał: przerywana linia z podpisem, poziomo między panelami */
-.dh-channel {
-  position: relative;
+/* Kanał między panelami (#126): dwie strzałki w przeciwnych kierunkach, nad każdą
+   wartość, pod nią stan. Na wąskim widoku panele stoją jeden pod drugim, a strzałki
+   obracają się w pionie (⟶ w dół, ⟵ w górę). */
+.dh-link {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.dh-hop {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-}
-
-.dh-channel::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 0;
-  right: 0;
-  border-top: var(--border-thick) dashed var(--color-border);
-}
-
-/* Podpis nad linią, żeby jej nie zasłaniał */
-.dh-channel-label {
-  position: relative;
-  transform: translateY(-0.9em);
-  padding: 2px var(--space-1);
-  font-size: var(--text-xs);
-  color: var(--color-muted);
+  gap: 2px;
   text-align: center;
-  background: var(--color-bg);
+}
+
+.dh-hop .formula {
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.dh-hop-status {
+  font-size: var(--text-xs);
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.dh-hop-status--ok {
+  color: var(--color-ok);
+}
+
+.dh-hop-status--error {
+  color: var(--color-error);
+}
+
+.dh-hop-status--neutral {
+  color: var(--color-muted);
+}
+
+.dh-hop-arrow {
+  display: inline-block;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--color-muted);
+}
+
+/* Podmiana Mallory w jej kolorze */
+.dh-hop--fake .formula,
+.dh-hop--fake .dh-hop-arrow {
+  color: var(--color-mallory);
+}
+
+/* Tekst tylko dla czytników ekranu */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* Zależy od szerokości wizualizacji, nie całego okna */
@@ -353,7 +449,8 @@
     order: 1;
   }
 
-  .dh-scene > .dh-explain {
+  .dh-scene > .dh-explain,
+  .dh-scene > .dh-auth {
     order: 2;
   }
 
@@ -369,23 +466,13 @@
     grid-template-columns: 1fr;
   }
 
-  .dh-channel {
-    min-height: 80px;
+  .dh-parties--normal .dh-link {
+    flex-direction: row;
+    gap: var(--space-6);
   }
 
-  /* W pionie podpis leży na linii */
-  .dh-channel-label {
-    transform: none;
-  }
-
-  /* Linia kanału pionowo */
-  .dh-channel::before {
-    top: 0;
-    bottom: 0;
-    left: 50%;
-    right: auto;
-    border-top: none;
-    border-left: var(--border-thick) dashed var(--color-border);
+  .dh-parties--normal .dh-hop-arrow {
+    transform: rotate(90deg);
   }
 }
 
@@ -401,6 +488,12 @@
 
 .dh-party h2 {
   color: var(--party-color);
+}
+
+/* Długi stan uczestnika zawija się w wąskim panelu zamiast wychodzić poza ramkę */
+.dh-party .badge {
+  max-width: 100%;
+  white-space: normal;
 }
 
 .dh-party--alice {
@@ -658,15 +751,24 @@ details[open] > .dh-collapsible-header {
   gap: var(--space-1);
 }
 
-/* Atak MITM: trzy równe kolumny Alice | Mallory | Bob. Gdy widok jest węższy,
-   wszystkie panele jeden pod drugim, Mallory między ofiarami. */
+/* Atak MITM: Alice | kanał | Mallory | kanał | Bob. Gdy widok jest węższy,
+   wszystkie panele jeden pod drugim, Mallory między ofiarami, strzałki w pionie. */
 .dh-parties--mitm {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
 }
 
-@container (max-width: 720px) {
+@container (max-width: 760px) {
   .dh-parties--mitm {
     grid-template-columns: 1fr;
+  }
+
+  .dh-parties--mitm .dh-link {
+    flex-direction: row;
+    gap: var(--space-6);
+  }
+
+  .dh-parties--mitm .dh-hop-arrow {
+    transform: rotate(90deg);
   }
 }
 
@@ -718,8 +820,7 @@ details[open] > .dh-collapsible-header {
   border-radius: var(--radius-md);
 }
 
-.dh-auth-party h3,
-.dh-auth .result h3 {
+.dh-auth-party h3 {
   margin: 0;
   font-size: var(--text-md);
 }
@@ -743,6 +844,54 @@ details[open] > .dh-collapsible-header {
 .dh-auth-party dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* Szczegóły do rozwinięcia (#126): wyjaśnienia i pełne dane podpisów */
+.dh-explain-more summary,
+.dh-auth-details summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  cursor: pointer;
+  font-size: var(--text-sm);
+  color: var(--color-accent);
+}
+
+/* Ten sam znacznik rozwijania co przy porównaniu i dzienniku */
+.dh-explain-more summary::before,
+.dh-auth-details summary::before,
+.beta-rules summary::before {
+  content: '▸';
+  margin-right: var(--space-1);
+}
+
+.dh-explain-more[open] summary::before,
+.dh-auth-details[open] summary::before,
+.beta-rules[open] summary::before {
+  content: '▾';
+}
+
+.dh-explain-more summary::-webkit-details-marker,
+.dh-auth-details summary::-webkit-details-marker,
+.beta-rules summary::-webkit-details-marker {
+  display: none;
+}
+
+.dh-explain-more > :not(summary),
+.dh-auth-details > :not(summary) {
+  margin: var(--space-2) 0 0;
+}
+
+/* Transkrypt T: linie jak w formacie kanonicznym, długie zawijają się w ramce */
+.dh-transcript {
+  margin: 0;
+  padding: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-text) 5%, transparent);
 }
 
 /* Pełny skrót SHA-256: 64 znaki hex łamią się w dowolnym miejscu */

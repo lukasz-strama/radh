@@ -39,12 +39,14 @@ def test_keyboard_tabs_order_and_focus(page, width):
 
     # Tab: tylko aktywna zakładka, potem kontrolki widocznego panelu; każdy fokus widoczny.
     order = []
-    for _ in range(15):
+    for _ in range(17):
         press(page, Keys.TAB)
         assert focus_visible(page), f"niewidoczny fokus na {active(page)}"
         order.append(active(page))
+    # Baner bety (#126) stoi nad zakładkami: najpierw „Zgłoś błąd” i zasady bety.
     # Przyciski „Użyj klucza…” są nieaktywne przed wygenerowaniem kluczy, więc ich nie ma.
-    assert order == ["p", "q", "e", "Losuj parametry", "Generuj klucze", "rsa-mode", "message",
+    assert order == ["Zgłoś błąd", "Zasady bety i prywatność",
+                     "p", "q", "e", "Losuj parametry", "Generuj klucze", "rsa-mode", "message",
                      "public_exponent", "modulus", "Szyfruj", "ciphertext", "private_exponent",
                      "private_modulus", "Odszyfruj", "Repozytorium na GitHubie"]
     assert "tab-dh" not in order and "prime" not in order, "ukryty panel i nieaktywna zakładka poza kolejnością"

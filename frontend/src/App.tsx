@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { DhExchange } from './DhExchange'
 import { RsaView } from './RsaView'
+import { BetaBanner, REPOSITORY_URL } from './Guidance'
 import './App.css'
 
 type Tab = 'rsa' | 'dh' | 'rsadh'
@@ -12,8 +13,6 @@ const TABS: { id: Tab; label: string }[] = [
   // Wymiana DH uwierzytelniona podpisami RSA (#104); własna sesja, niezależna od zakładki DH.
   { id: 'rsadh', label: 'RSA + DH' },
 ]
-
-const REPOSITORY_URL = 'https://github.com/lukasz-strama/radh'
 
 function App() {
   const [tab, setTab] = useState<Tab>('rsa')
@@ -66,6 +65,9 @@ function App() {
         </div>
       </header>
 
+      {/* Ostrzeżenie i zasady bety (G25) – stale widoczne nad każdą zakładką. */}
+      <BetaBanner />
+
       {/* Ukryte zakładki zostają w DOM, żeby nie tracić wpisanych danych i wyników */}
       <main>
         {TABS.map(({ id }) => (
@@ -85,7 +87,7 @@ function App() {
 
       <footer className="app-footer">
         <span>
-          RADH v{__APP_VERSION__} · wersja beta · projekt edukacyjny, nie do ochrony prawdziwych
+          RADH v{__APP_VERSION__} · wersja beta · edukacyjne, 32-bitowe, nie do rzeczywistych
           danych
         </span>
         <a href={REPOSITORY_URL} target="_blank" rel="noreferrer">

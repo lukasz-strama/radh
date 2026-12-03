@@ -11,6 +11,7 @@ import { RsaCyclePanel } from './RsaCycle'
 import type { RsaCycleHandle } from './RsaCycle'
 import { RsaKeySteps } from './RsaKeySteps'
 import type { RsaKeys } from './RsaKeySteps'
+import { TabIntro } from './Guidance'
 
 // Zakładka RSA: generowanie kluczy i pełny cykl – szyfrowanie oraz deszyfrowanie.
 export function RsaView() {
@@ -20,6 +21,7 @@ export function RsaView() {
   return (
     <>
       <h1>Szyfrowanie RSA</h1>
+      <TabIntro tab="rsa" />
 
       {/* Dwa panele obok siebie; na wąskim ekranie jeden pod drugim. */}
       <div className="layout rsa-layout">

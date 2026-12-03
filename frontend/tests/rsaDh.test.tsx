@@ -206,7 +206,9 @@ describe('zakładka RSA + DH', () => {
     expect(panel.getByText('1234')).toBeTruthy()
     expect(panel.getByText(HASH_ALICE)).toBeTruthy()
     expect(panel.getAllByText('podpis poprawny')).toHaveLength(2)
-    expect(panel.getByText(/Obie strony zweryfikowały podpis partnera/)).toBeTruthy()
+    // Werdykt stoi zaraz pod protokołem, nad wyjaśnieniem i szczegółami podpisów (#126).
+    const verdict = screen.getByRole('region', { name: 'Podpisy zweryfikowane' })
+    expect(verdict.textContent).toContain('Obie strony zweryfikowały podpis partnera')
     expect(partyValue('Bob', /Otrzymana wartość/)).toEqual({ output: '8', note: undefined })
 
     // K przychodzi z diagnostyki przy pierwszym odpytaniu sesji.
@@ -245,7 +247,7 @@ describe('zakładka RSA + DH', () => {
 
     const panel = within(await screen.findByRole('region', { name: 'Podpisy RSA' }))
     expect(panel.getByText('podpis odrzucony')).toBeTruthy()
-    const reason = panel.getByRole('heading', { name: 'Przyczyna odrzucenia' }).parentElement as HTMLElement
+    const reason = screen.getByRole('status', { name: 'Przyczyna odrzucenia' })
     expect(reason.textContent).toContain('Weryfikacja Boba: podpis Alice odrzucony.')
     expect(reason.textContent).toContain(`${HASH_BOB_VIEW.slice(0, 12)}…`)
     expect(reason.textContent).toContain(`${HASH_ALICE.slice(0, 12)}…`)
@@ -260,6 +262,23 @@ describe('zakładka RSA + DH', () => {
     const mallory = screen.getByRole('region', { name: 'Mallory' })
     expect(mallory.textContent).toContain('A = 8')
     expect(mallory.textContent).toContain('Y = gy mod p = 15')
+
+    // Strzałki na schemacie (#126): obie podmiany dostarczone, ale nieprzyjęte.
+    expect(Array.from(document.querySelectorAll('.dh-hop'), (hop) => hop.textContent)).toEqual([
+      'Od Alice do Mallory: A = 8⟶przechwycona',
+      'Od Mallory do Alice: X = 4⟵nieprzyjęta',
+      'Od Mallory do Boba: Y = 15⟶nieprzyjęta',
+      'Od Boba do Mallory: B = 19⟵przechwycona',
+    ])
+    // Transkrypt T każdej strony z jej widoku: własna wartość i ta, którą dostała.
+    const transcripts = Array.from(document.querySelectorAll('.dh-transcript'), (pre) => pre.textContent)
+    expect(transcripts[0]).toContain('signer=alice\nprime=23\ngenerator=5\nalice_public=8\nbob_public=4')
+    expect(transcripts[1]).toContain('signer=bob\nprime=23\ngenerator=5\nalice_public=15\nbob_public=19')
+    expect(transcripts[0]).toContain('alice_rsa_n=3233\nalice_rsa_e=17\nbob_rsa_n=4757\nbob_rsa_e=7')
+    // Wzory podpisu w wyjaśnieniu do rozwinięcia.
+    const explain = screen.getByRole('region', { name: 'Jak podpisy chronią wymianę' })
+    expect(explain.textContent).toContain('h = int(SHA-256(T)) mod n')
+    expect(explain.textContent).toContain('pełny skrót SHA-256')
 
     expect(screen.getAllByText(/niezaakceptowany: podpis partnera się nie zgadza/)).toHaveLength(2)
     expect(screen.getByText(/Podpis odrzucony – wymiana przerwana/)).toBeTruthy()
