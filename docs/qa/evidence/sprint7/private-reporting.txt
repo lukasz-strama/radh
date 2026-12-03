@@ -20,3 +20,9 @@ odsyła do formularza prywatnego zgłoszenia. Nadal brak dowodu odbioru
 próbnego zgłoszenia przez wskazanego właściciela i zastępcę; G24 oczekuje
 na niezależne potwierdzenie tych elementów. Historyczne wyniki powyżej
 pozostawiono dla zachowania chronologii.
+
+Końcowa decyzja 2026-12-03: Technical Lead przekazał formalną akceptację
+G24 PO uzyskaną poza GitHubem dla lokalnego stagingu. Private Vulnerability
+Reporting jest aktywne. Dowodu próbnego zgłoszenia i jego odbioru nadal
+nie ma; nie należy przypisywać tej próby żadnej osobie. Jest to jawne
+odstępstwo przed ewentualnym publicznym wdrożeniem.

@@ -1,10 +1,10 @@
 # RADH – plan biznesowy i zasady publicznej bety
 
-Projekt dokumentu do issue lukasz-strama/radh#74 (parent: PBI-018). Wersja robocza do przeglądu zespołu. Ceny i regulaminy zewnętrzne należy zweryfikować przed zatwierdzeniem.
+Plan przyszłej publicznej bety do issue lukasz-strama/radh#74 (parent: PBI-018). Ceny i regulaminy zewnętrzne trzeba ponownie sprawdzić przed rzeczywistą publikacją. Akceptację G25 dla lokalnego stagingu przekazał Technical Lead jako decyzję PO uzyskaną poza GitHubem; nie jest to zgoda na publiczną betę.
 
 W Sprincie 7 działa wyłącznie lokalny staging z zaufanym HTTPS. Publiczne
 udostępnienie, zakup hostingu i domeny pozostają odroczone. Zasady poniżej
-dotyczą przyszłej bety. Zatwierdzenie zasad i obsady kanału zgłoszeń pozostaje
+dotyczą przyszłej bety. Obsada kanału i potwierdzenie próbnego zgłoszenia pozostają osobnym kryterium organizacyjnym
 w [#130](https://github.com/lukasz-strama/radh/issues/130).
 
 ## 1. Cel i założenia
