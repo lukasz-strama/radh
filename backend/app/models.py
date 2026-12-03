@@ -51,7 +51,9 @@ class RsaDecryptRequest(BaseModel):
     )
 
     ciphertext: Uint32
-    private_exponent: Uint32
+    private_exponent: Uint32 = Field(
+        description="Wykładnik prywatny; biblioteka C wymaga wartości dodatniej."
+    )
     modulus: Uint32
 
 
@@ -99,7 +101,9 @@ class RsaTextDecryptRequest(BaseModel):
         max_length=128,
         description="Od 1 do 128 szyfrogramów, po jednym na bajt UTF-8.",
     )
-    private_exponent: Uint32
+    private_exponent: Uint32 = Field(
+        description="Wykładnik prywatny; biblioteka C wymaga wartości dodatniej."
+    )
     modulus: Uint32
 
 

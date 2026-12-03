@@ -138,3 +138,40 @@ def test_openapi_documents_endpoint_and_error_responses(client):
     assert response.status_code == 200
     operation = response.json()["paths"][API_URL]["post"]
     assert {"200", "422", "500", "503"} <= set(operation["responses"])
+
+
+@pytest.mark.parametrize(("url", "body"), [
+    (
+        "/api/v1/rsa/demo/decrypt",
+        {"ciphertext": 1, "private_exponent": 0, "modulus": 3233},
+    ),
+    (
+        "/api/v1/rsa/demo/text/decrypt",
+        {"ciphertexts": [1], "private_exponent": 0, "modulus": 3233},
+    ),
+])
+def test_zero_private_exponent_reports_private_exponent(client, url, body):
+    """Regresja BUG-API-01 / #122 dla obu endpointów deszyfrowania."""
+
+    response = client.post(url, json=body)
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "error": {
+            "code": "INVALID_EXPONENT",
+            "message": "Wykładnik prywatny musi być większy od 0.",
+        }
+    }
+
+
+def test_openapi_documents_private_exponent_and_decrypt_statuses(client):
+    spec = client.get("/openapi.json").json()
+    schemas = spec["components"]["schemas"]
+    for name in ("RsaDecryptRequest", "RsaTextDecryptRequest"):
+        schema = schemas[name]
+        assert "private_exponent" in schema["required"]
+        assert "prywatny" in schema["properties"]["private_exponent"]["description"].lower()
+    for path in ("/api/v1/rsa/demo/decrypt", "/api/v1/rsa/demo/text/decrypt"):
+        assert {"200", "400", "404", "405", "422", "429", "500", "503"} <= set(
+            spec["paths"][path]["post"]["responses"]
+        )
