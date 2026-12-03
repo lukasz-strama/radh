@@ -73,7 +73,8 @@ Próba TTL na VM wygasiła rekordy bez K. Końcowy RSS po tej próbie to 56 352 
   [wdrożenie](evidence/sprint7/g20-deployed.txt).
 - Bazowe CI `67079d8` zielone. 1661 pytest PASS, 157 SKIP, 95 testów backendu,
   135 Vitest, Chrome 84 i Firefox 84. Lokalne zmiany odbiorowe 1663 pytest PASS,
-  157 SKIP. CI zmian odbiorowych nie zostało opublikowane. [CI](evidence/sprint7/ci.txt)
+  157 SKIP. Aktualny CI gałęzi odbiorowej: [PR #140](https://github.com/lukasz-strama/radh/pull/140/checks).
+  [Historyczne CI](evidence/sprint7/ci.txt)
 - **DoD**: 9/9 ocenionych, 8 z dodatnim dowodem technicznym, 1 FAIL.
   Końcowy odbiór niezależny oczekuje. [Macierz DoD](final-definition-of-done.md)
 - **NO-GO — STAGING dla formalnego odbioru. NO-GO — PUBLIC.**

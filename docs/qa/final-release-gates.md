@@ -71,8 +71,8 @@ monitoringu, przywrócenie TLS i usunięcie adresów testowych udokumentowano
 w poprzednim protokole.
 [Końcowy stan VM](evidence/sprint7/vm-final.txt) · [Końcowy smoke i TTL](evidence/sprint7/ttl.txt) · [Brak aktywnych awarii i sieci testowych](evidence/sprint7/active-final.txt)
 
-Zielone CI dotyczy bazowego SHA. Pełny lokalny pytest zmian odbiorowych
-przeszedł z 1663 PASS i 157 SKIP. Następnie osobno zbudowano, uruchomiono
-i przeskanowano obrazy kandydujące oraz audytowano poprawiony lockfile.
-Publikację wspólnego PR zatrzymał timeout podpisu GPG. CI tych zmian pozostaje
-NOT RUN. [Zestawienie CI i odciski zmian](evidence/sprint7/ci.txt)
+Zielone CI w archiwalnym raporcie dotyczy bazowego SHA. Pełny lokalny pytest
+zmian odbiorowych przeszedł z 1663 PASS i 157 SKIP. Obrazy kandydujące
+zbudowano, wdrożono i ponownie przeskanowano. Bieżący wynik CI gałęzi
+odbiorowej należy odczytać z [PR #140](https://github.com/lukasz-strama/radh/pull/140/checks).
+[Historyczne zestawienie CI](evidence/sprint7/ci.txt)
