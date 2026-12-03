@@ -214,7 +214,7 @@ def publish(
             or stat.S_IMODE(info.st_mode) != 0o750
             or (info.st_uid, info.st_gid) != (directory_uid, directory_gid)):
         raise CollectionError("Katalog metryk wymaga root:10001, trybu 0750 i nie może być dowiązaniem.")
-    with NamedTemporaryFile("w", encoding="ascii", dir=directory, delete=False) as pending:
+    with NamedTemporaryFile("w", encoding="utf-8", dir=directory, delete=False) as pending:
         temporary = Path(pending.name)
         try:
             pending.write(content)

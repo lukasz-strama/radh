@@ -64,11 +64,12 @@ def test_atomic_metrics_file_is_protected(tmp_path):
     directory = tmp_path / "metrics"
     directory.mkdir(mode=0o750)
     path = directory / "metrics.prom"
+    content = "# HELP metric Chwilowe użycie pamięci.\nmetric 1\n"
     collector.publish(
-        path, "metric 1\n", uid=os.getuid(), gid=os.getgid(),
+        path, content, uid=os.getuid(), gid=os.getgid(),
         directory_uid=os.getuid(), directory_gid=os.getgid(),
     )
-    assert path.read_text(encoding="ascii") == "metric 1\n"
+    assert path.read_bytes() == content.encode("utf-8")
     assert stat.S_IMODE(path.stat().st_mode) == 0o640
 
 
