@@ -38,27 +38,26 @@ def _validate_directory(directory: Path) -> None:
         raise RotationError("Katalog sekretów wymaga root:root i trybu 0700.")
 
 
-def _open_secure(path: Path, flags: int):
+def _open_secure(path: Path, *, writable: bool = False) -> int:
+    flags = os.O_WRONLY if writable else os.O_RDONLY
     try:
-        fd = os.open(path, flags | os.O_NOFOLLOW)
-        info = os.fstat(fd)
-        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
-                or (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode))
-                != (RUNTIME_UID, RUNTIME_GID, 0o400)):
-            raise RotationError("Plik sekretu wymaga 10001:10001, trybu 0400 i jednego dowiązania.")
-        return fd
-    except RotationError:
+        fd = os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK)
         try:
+            info = os.fstat(fd)
+            if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                    or (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode))
+                    != (RUNTIME_UID, RUNTIME_GID, 0o400)):
+                raise RotationError("Plik sekretu wymaga 10001:10001, trybu 0400 i jednego dowiązania.")
+        except (OSError, RotationError):
             os.close(fd)
-        except (OSError, UnboundLocalError):
-            pass
-        raise
+            raise
+        return fd
     except OSError:
         raise RotationError("Nie można bezpiecznie otworzyć pliku sekretu.") from None
 
 
 def _read(path: Path) -> bytes:
-    fd = _open_secure(path, os.O_RDONLY)
+    fd = _open_secure(path)
     with os.fdopen(fd, "rb") as stream:
         raw = stream.read(129)
     if len(raw) > 128:
@@ -69,11 +68,18 @@ def _read(path: Path) -> bytes:
 def _write(path: Path, data: bytes) -> None:
     if len(data) > 128:
         raise RotationError("Plik sekretu przekracza dozwolony rozmiar.")
-    fd = _open_secure(path, os.O_WRONLY | os.O_TRUNC)
-    with os.fdopen(fd, "wb") as stream:
-        stream.write(data)
-        stream.flush()
-        os.fsync(stream.fileno())
+    fd = _open_secure(path, writable=True)
+    try:
+        with os.fdopen(fd, "wb", closefd=False) as stream:
+            stream.write(data)
+            stream.flush()
+            # Zachowujemy inode widziany przez istniejące bind mounty.
+            os.ftruncate(fd, len(data))
+            os.fsync(fd)
+    except OSError:
+        raise RotationError("Nie można zapisać pliku sekretu.") from None
+    finally:
+        os.close(fd)
 
 
 def _current_token(path: Path) -> bytes:

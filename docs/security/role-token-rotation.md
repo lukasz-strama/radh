@@ -57,6 +57,15 @@ backendu; sekret przekazuje procesowi wyłącznie przez stdin. Jeżeli backend n
 potwierdzi nowego tokenu, Alice pozostaje na działającym starym poświadczeniu.
 Skrypt nie wykonuje `restart`, `up`, `down` ani nie zmienia `instance_id`.
 
+Blokada `.rotation.lock` obejmuje zapis, sygnały i weryfikację backendu.
+Druga instancja narzędzia kończy pracę po wykryciu blokady. Nie edytuj
+plików ręcznie podczas operacji. Skrypt sprawdza metadane otwartego pliku
+przed zapisem i zachowuje jego inode, żeby działające bind mounty odczytywały
+nową treść. Zapis w miejscu nie jest atomowy. Przerwanie zapisu lub błąd I/O
+może pozostawić niekompletną treść. W takiej sytuacji sprawdź stan slotów
+przez `status`, przywróć poprawny stan poświadczeń z zaufanego źródła i
+dopiero wtedy przeładuj usługi. Zachowaj istniejące inode i tryb 0400.
+
 Jeżeli Docker/Compose przerwie etap sygnałów, pliki pozostają w bezpiecznym
 stanie. Po usunięciu przyczyny ponów samo przeładowanie:
 
@@ -95,6 +104,11 @@ rotacja pliku nie wystarcza: odizoluj host i odtwórz cały zestaw z zaufanych
 obrazów zgodnie z procedurą incydentu w `release-gate.md`.
 
 ## Odbiór operatora i QA
+
+Testy jednostkowe odtwarzają możliwość otwarcia pliku 0400 do zapisu przez
+operatora root. Walidują rzeczywiste metadane deskryptora i treść plików
+testowych. Próbę zapisu i rotacji na plikach 10001:10001/0400 z działającymi
+bind mountami wykonaj na stagingu jako operator.
 
 Dla każdej roli zapisz: SHA, czas startu/deadline, PID backendu i węzła przed
 i po, wynik nowego tokenu, wynik starego tokenu w grace i po deadline oraz wynik
