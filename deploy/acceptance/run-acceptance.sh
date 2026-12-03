@@ -245,7 +245,7 @@ collect() {
   local name report="$out/summary.md" entry
   {
     printf '# RADH staging — materiał QA\n\n- Data UTC: %s\n- Git SHA checkoutu: %s\n' "$(date -u +%FT%TZ)" "$(git rev-parse HEAD)"
-    printf '- Docker Engine: %s\n- Compose: %s\n\n' "$(docker version --format '{{.Server.Version}}')" "$(docker compose version --short)"
+    printf -- '- Docker Engine: %s\n- Compose: %s\n\n' "$(docker version --format '{{.Server.Version}}')" "$(docker compose version --short)"
     "${compose[@]}" ps --format '{{.Service}} {{.State}} {{.Health}}'
     printf '\n| Etap | Wynik |\n| --- | --- |\n'
     for name in deploy prepare-b rollback rotation monitoring scan; do
@@ -311,7 +311,7 @@ all_stages() {
   [[ "$a" != "$b" ]] || die 'Wybierz dwie odrębne wersje.'
   confirm 'Pełny odbiór odtworzy staging, zakończy sesje, może skonfigurować journald i kolektor, zrotuje tokeny oraz sprawdzi kontrolowane alarmy.'
   approved=yes
-  trap 'status=$?; trap - EXIT; collect || true; exit "$status"' EXIT
+  trap 'status=$?; trap - EXIT; set +e; (set -e; collect); exit "$status"' EXIT
   if systemctl is-active --quiet radh-monitoring-metrics.timer; then
     log_stage deploy "$a"
   else

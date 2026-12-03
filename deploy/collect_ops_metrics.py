@@ -36,13 +36,22 @@ class CollectionError(RuntimeError):
 
 
 def _run(arguments: list[str], repository: Path) -> str:
+    tool = {
+        ("docker", "compose"): "Docker Compose",
+        ("docker", "stats"): "Docker stats",
+        ("openssl", "x509"): "OpenSSL",
+    }.get(tuple(arguments[:2]), "Narzędzie operacyjne")
     try:
         result = subprocess.run(
             arguments, cwd=repository, check=True, capture_output=True,
             text=True, timeout=20,
         )
-    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
-        raise CollectionError("Nie udało się odczytać stanu operacyjnego.") from None
+    except subprocess.CalledProcessError as error:
+        raise CollectionError(f"{tool} zwrócił kod {error.returncode}.") from None
+    except subprocess.TimeoutExpired:
+        raise CollectionError(f"{tool} przekroczył limit czasu.") from None
+    except OSError as error:
+        raise CollectionError(f"{tool}: błąd systemowy {error.errno}.") from None
     if len(result.stdout) > 2_000_000:
         raise CollectionError("Odpowiedź narzędzia operacyjnego jest zbyt duża.")
     return result.stdout
@@ -234,8 +243,14 @@ def main() -> int:
     certificate = args.certificate or repository / ".local/tls/server/server.pem"
     try:
         publish(args.output, collect(repository, env_file, certificate, args.log_root))
-    except (CollectionError, OSError, UnicodeError):
-        print("Nie udało się zebrać metryk operacyjnych; poprzedni snapshot pozostaje bez zmian.", file=sys.stderr)
+    except CollectionError as error:
+        print(f"FAIL: kolektor metryk: {error}", file=sys.stderr)
+        return 1
+    except OSError as error:
+        print(f"FAIL: kolektor metryk: błąd odczytu lub zapisu (errno {error.errno}).", file=sys.stderr)
+        return 1
+    except UnicodeError:
+        print("FAIL: kolektor metryk: niepoprawne kodowanie.", file=sys.stderr)
         return 1
     return 0
 

@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import stat
+import subprocess
 
 import pytest
 
@@ -34,6 +35,15 @@ def test_audit_rejects_canary_or_role_token_in_logs():
     audit_logs.audit(b"safe log", [b"forbidden"])
     with pytest.raises(audit_logs.AuditError, match="wykrył"):
         audit_logs.audit(b"prefix forbidden suffix", [b"forbidden"])
+
+
+def test_collector_reports_failed_tool_without_forwarding_stderr(tmp_path, monkeypatch):
+    def fail(args, **_kwargs):
+        raise subprocess.CalledProcessError(9, args, stderr="syntetyczna wartość poufna")
+
+    monkeypatch.setattr(collector.subprocess, "run", fail)
+    with pytest.raises(collector.CollectionError, match=r"^Docker stats zwrócił kod 9\.$"):
+        collector._run(["docker", "stats"], tmp_path)
 
 
 def test_host_metrics_have_only_fixed_labels(tmp_path, monkeypatch):
