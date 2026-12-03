@@ -44,15 +44,14 @@ flowchart LR
 | Etap | Wymagania i granica zakresu |
 | --- | --- |
 | **Obowiązkowe w Sprincie A (#68–71)** | Ograniczone rejestry sesji i agentów, izolacja danych/K/logów, Owner Bearer, uwierzytelnianie i uprawnienia ról, epoch/instance fencing, discovery, TTL/cleanup/tombstones, bounded retry i idempotencja, limity zasobów/żądań/C, obsługa restartów i zmian w UI. Testy funkcjonalne obejmują macierze auth, równoległość, zegar, limity i regresję. Podstawowe odwołanie tokenu roli przez zatrzymanie usług, zmianę plików i kontrolowany restart jest wymagane. |
-| **Przed publiczną publikacją, także w kolejnych sprintach** | Cały release gate G01–G25: TLS i firewall, provisioning sekretów, skany/digesty, monitoring i alarmy, runbook/rollback, poufne zgłoszenia oraz pomiary obciążenia/retencji na docelowym VPS. Rotacja tokenów ról bez przerywania usług z maks. 60 s nakładania tokenów to osobny follow-up operacyjny (G13), nie warunek ukończenia #68–71. Do jego odbioru publikacja pozostaje NO-GO. |
+| **Przed publiczną publikacją, także w kolejnych sprintach** | Cały release gate G01–G25: TLS i firewall, provisioning sekretów, skany/digesty, monitoring i alarmy, runbook/rollback, poufne zgłoszenia oraz pomiary obciążenia/retencji na docelowym VPS. #123 implementuje rotację tokenów bez przerywania usług z maks. 60 s grace; do jej odbioru operatorskiego G13 publikacja pozostaje NO-GO. |
 | **Przyszłe rozszerzenia operacyjne** | Trwałe sesje, HA i skalowanie poziome, scentralizowane dashboardy/logi oraz transport między hostami z mTLS. Nie są wymagane dla pierwszej bety na jednym VPS; nie zastępują podstawowego monitoringu i logów wymaganych przez gate. |
 
 Realizacja #68–71 nie oznacza zgody na publikację. W #71 obowiązkowe są testy
 izolacji, auth, fencing, TTL, idempotencji i rzeczywistych limitów; końcowy odbiór
 obciążenia G21/G22 i infrastruktury wymaga gotowego stagingu oraz udziału operatora.
-Wymagania opisane dalej dotyczą docelowej bety; jedynym odroczonym mechanizmem
-w kontrakcie usług jest wskazana wyżej rotacja bez przestoju. Nie odraczamy auth,
-odwołania uprawnień, fencing, TTL ani ograniczeń zasobów.
+Wymagania opisane dalej dotyczą docelowej bety. Implementacja mechanizmu nie
+zastępuje odbioru stagingowego auth, odwołania uprawnień, fencing, TTL ani limitów.
 
 ## 2. Tożsamość, autoryzacja i izolacja
 
@@ -158,11 +157,11 @@ G05 nie trafia do bety i nie osłabia domyślnych zabezpieczeń.
 - Wewnętrzne żądania poza heartbeat mają nagłówki `X-Backend-Epoch` i
   `X-Node-Instance`. Zły epoch: 409 `BACKEND_EPOCH_MISMATCH`; niezarejestrowana
   instancja: 409 `NODE_INSTANCE_MISMATCH`.
-- Sprint A: odwołanie tokenu i wymiana plików z kontrolowanym zatrzymaniem/restartem
-  usług; restart wymusza nowe instance_id/epoch i kończy dotknięte sesje zgodnie
-  z fencing. Follow-up przed publikacją (G13): rotacja bez przestoju nie zmienia
-  instance_id; stare/nowe tokeny jednej roli nakładają się maks. 60 s, potem stary
-  jest odwołany. Nie wymagać implementacji gorącego przeładowania tokenów w #68–71.
+- #123 / G13: rotacja bez przestoju nie zmienia instance_id. Backend atomowo
+  przeładowuje bieżący i poprzedni skrót, a konkretny proces roli podmienia token
+  przez `SIGHUP`. Stare/nowe poświadczenia nakładają się maks. 60 s; deadline
+  automatycznie odcina stary token, a jawne revoke kończy grace wcześniej.
+  Niepoprawny lub współdzielony plik nie zastępuje aktywnego snapshotu.
 - Proxy publiczne nigdy nie przekazuje `/internal/`. Prywatna sieć jest dodatkową
   granicą, nie zamiennikiem autoryzacji. Na jednym VPS HTTP wewnętrzne jest dopuszczone
   jako zaakceptowane ryzyko; na wielu hostach wymagane TLS/mTLS (poza pierwszą betą).
@@ -299,6 +298,7 @@ cleanup nie pozwala użyć wygasłej sesji.
 | `MAX_EVENTS` / `MAX_MESSAGES` / `MAX_INTERCEPTIONS` | 32 / 2 / 2 per sesja | Stały rozmiar historii protokołu |
 | `MAX_REQUEST_BYTES` / `MAX_RESPONSE_BYTES` | 4096 / 131072 | Proxy i backend; węzły ograniczają czytaną odpowiedź przed JSON |
 | `NODE_HEARTBEAT_SECONDS` / `NODE_LEASE_SECONDS` | 2 / 10 | Po 10 s bez heartbeat rola offline |
+| `ROLE_TOKEN_GRACE_SECONDS` | 60 (maks. 60) | Okno akceptacji poprzedniego tokenu po hot reload; revoke kończy je wcześniej |
 | `NODE_DISCOVERY_SECONDS` / `UI_POLL_SECONDS` | 1 / 2 | Z jitter; jedna prośba w locie na dany zasób |
 | `NODE_HTTP_CONCURRENCY` | 4 na rolę | Ograniczona pula, nie 128 równoległych odpytań |
 | `DIAGNOSTICS_RETRY_SECONDS` | 30 po completed | Potem usunięcie lokalnego agenta |

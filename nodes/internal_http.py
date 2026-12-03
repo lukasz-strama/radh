@@ -43,10 +43,21 @@ class InternalClient:
                 or not re.fullmatch(r'[0-9a-f]{32}', instance_id)):
             raise ValueError('Niepoprawna konfiguracja internal.')
         self._url, self.role, self._token, self.instance_id = parsed, role, token, instance_id
+        self._token_lock = threading.RLock()
         self._slots = threading.BoundedSemaphore(4)
 
+    def replace_token(self, token: str) -> None:
+        """Atomowo podmień token bez zmiany instance_id ani aktywnych agentów."""
+
+        if not re.fullmatch(r'[A-Za-z0-9_-]{43}', token):
+            raise ValueError('Niepoprawne poświadczenie roli.')
+        with self._token_lock:
+            self._token = token
+
     def request(self, method: str, path: str, epoch: str | None, body: dict | None = None):
-        headers = {'Authorization': 'Bearer ' + self._token,
+        with self._token_lock:
+            token = self._token
+        headers = {'Authorization': 'Bearer ' + token,
                    'Content-Type': 'application/json', 'X-Node-Instance': self.instance_id}
         if epoch is not None:
             headers['X-Backend-Epoch'] = epoch
