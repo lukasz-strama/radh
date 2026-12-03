@@ -2,8 +2,9 @@
 
 Ta instrukcja domyka konfigurację G18/G19, ale nie zastępuje odbioru na VM.
 Monitoring jest bezpłatny i nie wysyła danych do zewnętrznej usługi. Prometheus,
-Alertmanager, odbiornik alarmów i serwer snapshotu działają wyłącznie w sieci
-Docker `monitoring` z `internal: true`; żaden z nich nie publikuje portu hosta.
+Alertmanager, odbiornik alarmów i serwer snapshotu należą do prywatnej sieci Docker
+`monitoring` z `internal: true`. Prometheus należy też do sieci `services`.
+Żadna z tych czterech usług nie publikuje portu hosta.
 Publiczny Nginx blokuje `/internal/`, więc klient nie odczyta metryk backendu.
 
 ```text
@@ -146,3 +147,7 @@ logów do publicznego issue. Token roli rotuje zgodnie z osobną instrukcją, je
 istnieje podejrzenie wycieku. Monitoring jest pojedynczym stosem na tej samej VM;
 awaria całego hosta wymaga zewnętrznego nadzoru operatora i pozostaje ograniczeniem.
 Nie deklarować publicznego GO bez wypełnionego pakietu QA i release gate.
+
+## Odbiór razem z wydaniem
+
+[Skrypty operatorskie](../../deploy/acceptance/README.md) automatyzują przygotowanie hosta, wdrożenie, cele Prometheusa i kontrolowane alarmy. Prometheus korzysta z sieci `monitoring` i `services`, żeby odczytać prywatne metryki backendu.

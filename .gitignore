@@ -795,3 +795,5 @@ test-results/
 /.local/releases/
 
 frontend/e2e-artifacts/
+
+/.local/evidence/

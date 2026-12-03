@@ -42,8 +42,7 @@ def runtime_fixture(service, root):
         ]
         bindings = {f"{port}/tcp": [{"HostIp": "192.168.56.20", "HostPort": str(host)}]
                     for host, port in ((80, 8080), (443, 8443))}
-    env = [f"RADH_{path.name.upper()}_TOKEN_FILE={name}" for name, path in volumes.items()
-           if service != "web"]
+    env = [f"{name}={path}" for name, path in runtime.secret_files(volumes).items()]
     if service == "backend":
         env.append("FORWARDED_ALLOW_IPS=172.30.119.10")
     options["PortBindings"] = bindings
@@ -101,12 +100,14 @@ def test_runtime_rejects_ca_in_tls_mount(tmp_path):
 def test_runtime_report_fails_for_absent_services_and_networks(monkeypatch, capsys):
     model = {"networks": {network: {"name": f"{PROJECT}_{network}"}
                           for network in ("edge", "services")}}
+    model["services"] = dict.fromkeys(runtime.SERVICES)
+
     def missing_network(*_args):
         raise runtime.OpsError("Brak sieci.")
 
     monkeypatch.setattr(runtime, "command", lambda *args, **kwargs: "")
     monkeypatch.setattr(runtime, "docker_json", missing_network)
-    report = runtime.audit(SimpleNamespace(project=PROJECT, variant="staging"), model)
+    report = runtime.audit(SimpleNamespace(project=PROJECT, variant="staging", services=runtime.SERVICES, monitoring=False), model)
     assert not report["passed"]
     assert report["images"] == {}
     assert report["checks"]["projekt"]["sieć services"] is False
@@ -195,7 +196,7 @@ def test_archive_checks_both_configs_and_exact_tags(tmp_path):
         release.validate_archive(path, manifest)
     configs["radh-web:a"] = b'{"x":3}'
     make_archive(path, configs)
-    with pytest.raises(runtime.OpsError, match="dokładnej pary"):
+    with pytest.raises(runtime.OpsError, match="dokładnego zestawu"):
         release.validate_archive(path, manifest)
 
 
@@ -241,12 +242,13 @@ def test_archive_rejects_extra_oci_tags_even_with_matching_docker_index(tmp_path
                              "annotations": {"io.containerd.image.name": "docker.io/library/extra:tag"}}]}
     path = tmp_path / "extra.tar"
     make_archive(path, configs, extra_members={"index.json": json.dumps(others).encode()})
-    with pytest.raises(runtime.OpsError, match="dokładnej pary tagów"):
+    with pytest.raises(runtime.OpsError, match="dokładnego zestawu tagów"):
         release.validate_archive(path, {"images": records})
 
 
 def test_rollback_requires_matched_receipt_before_compose_or_docker(tmp_path, monkeypatch):
-    manifest = {"schema": 1, "version": "rc-a", "git_sha": REVISION,
+    manifest = {"schema": release.SCHEMA, "variant": "basic", "services": release.service_images(False),
+                "version": "rc-a", "git_sha": REVISION,
                 "images": {name: {"reference": f"radh-{name}:rc-a", "id": DIGEST, "platform": "linux/amd64"}
                            for name in ("runtime", "web")}}
     monkeypatch.setattr(release, "STORAGE", tmp_path)
@@ -254,17 +256,18 @@ def test_rollback_requires_matched_receipt_before_compose_or_docker(tmp_path, mo
     release.write_json(release.receipt_path("rc-a"),
                        {"manifest_sha256": "0"*64, "runtime": {"passed": True}, "smoke": "PASS"})
     with pytest.raises(runtime.OpsError, match="Brak udokumentowanej weryfikacji"):
-        release.deploy(None, "rc-a", Path("ca.crt"), rollback=True)
+        release.deploy(SimpleNamespace(monitoring=False), "rc-a", Path("ca.crt"), rollback=True)
 
 
 def test_ops_uses_complete_local_pair_and_marks_good_after_smoke(tmp_path, monkeypatch):
-    manifest = {"images": {"web": {"id": DIGEST}, "runtime": {"id": "sha256:"+"b"*64}}}
+    manifest = {"images": {"web": {"id": DIGEST}, "runtime": {"id": "sha256:"+"b"*64}},
+                "services": release.service_images(False)}
     model = {"services": {}}
     manifest["compose_sha256"] = release.compose_fingerprint(model)
     monkeypatch.setattr(release, "STORAGE", tmp_path)
-    monkeypatch.setattr(release, "load_manifest", lambda version, *, verified: manifest if verified else None)
+    monkeypatch.setattr(release, "load_manifest", lambda version, *, monitoring, verified: manifest if verified else None)
     monkeypatch.setattr(release, "stage_model", lambda *_args: (model, "192.168.56.20", False))
-    monkeypatch.setattr(release, "check_images", lambda *_args: None)
+    monkeypatch.setattr(release, "deployment_preflight", lambda *_args: None)
     calls = []
 
     class Client:
@@ -289,7 +292,7 @@ def test_ops_uses_complete_local_pair_and_marks_good_after_smoke(tmp_path, monke
 
     monkeypatch.setattr(release, "audit", audit)
     monkeypatch.setattr(release, "run_smoke", smoke)
-    compose = SimpleNamespace(run=lambda *args, **kwargs: calls.append(args))
+    compose = SimpleNamespace(monitoring=False, run=lambda *args, **kwargs: calls.append(args))
     release.deploy(compose, "rc-a", Path("ca.crt"), rollback=True)
     assert calls == [
         ("GET", "/session", None),
@@ -329,3 +332,88 @@ def test_signed_smoke_aborts_after_detection_of_a_security_regression(monkeypatc
     with pytest.raises(smoke.SmokeError, match="zaakceptowany"):
         smoke.verify_signed(None, "e"*32, False)
     assert modes == ["normal", "mitm"]
+
+
+def test_backend_and_nodes_have_only_their_assigned_secret_files(tmp_path):
+    backend = runtime.expected_mounts("backend", "staging", tmp_path)
+    assert set(backend) == {f"/run/secrets/{role}{suffix}" for role in runtime.ROLES for suffix in ("", ".previous")}
+    assert runtime.secret_files(backend)["RADH_ALICE_PREVIOUS_TOKEN_FILE"] == "/run/secrets/alice.previous"
+    for role in runtime.ROLES:
+        assert set(runtime.expected_mounts(role, "staging", tmp_path)) == {f"/run/secrets/{role}"}
+
+
+@pytest.mark.parametrize("service", runtime.MONITORING)
+def test_monitoring_runtime_enforces_networks_mounts_and_image(tmp_path, service):
+    container, model = runtime_fixture(service, tmp_path)
+    monitoring_net = PROJECT + "_monitoring"
+    model["networks"]["monitoring"] = {"name": monitoring_net}
+    container["NetworkSettings"]["Networks"][monitoring_net] = {}
+    if service != "prometheus":
+        del container["NetworkSettings"]["Networks"][PROJECT + "_services"]
+    host = container["HostConfig"]
+    host["NetworkMode"] = monitoring_net
+    host["NanoCpus"], host["Memory"], host["PidsLimit"] = runtime.expected_limits(service)
+    destination, options = runtime.service_tmpfs(service).split(":", 1)
+    host["Tmpfs"] = {destination: options}
+    host["LogConfig"] = {"Type": "journald", "Config": runtime.JOURNALD["options"]}
+    container["Config"]["User"] = runtime.expected_user(service)
+    if service == "prometheus":
+        model["volumes"] = {"prometheus-data": {"name": "radh-staging_prometheus-data"}}
+        container["Mounts"].append({"Type": "volume", "Destination": "/prometheus", "RW": True,
+                                    "Name": "radh-staging_prometheus-data", "Driver": "local"})
+    def checks(expected):
+        return runtime.inspect_service(container, service, "staging", model, PROJECT, tmp_path, expected)
+    assert all(checks(DIGEST).values())
+    assert not checks("sha256:" + "d" * 64)["obraz wydania"]
+    container["NetworkSettings"]["Networks"][PROJECT + "_edge"] = {}
+    assert not checks(DIGEST)["sieci i zaufane proxy"]
+    container["Mounts"].append({"Type": "bind", "Destination": "/run/secrets/alice",
+                                "Source": str(tmp_path / "secret"), "RW": False})
+    assert not checks(DIGEST)["wyłącznie dozwolone bindy, bez kodu, docker.sock i CA"]
+
+
+def test_rejects_legacy_and_wrong_variant_manifests(tmp_path, monkeypatch):
+    monkeypatch.setattr(release, "STORAGE", tmp_path)
+    path = release.manifest_path("rc-a")
+    release.write_json(path, {"schema": 1})
+    with pytest.raises(runtime.OpsError, match="rotacji tokenów"):
+        release.load_manifest("rc-a")
+    release.write_json(path, {"schema": release.SCHEMA, "variant": "basic"})
+    with pytest.raises(runtime.OpsError, match="niezgodny wariant"):
+        release.load_manifest("rc-a", monitoring=True)
+
+
+@pytest.mark.parametrize("monitoring", [False, True])
+def test_rejects_unexpected_service_before_deployment(monitoring):
+    names = runtime.SERVICES + (runtime.MONITORING if monitoring else ())
+    model = {"services": dict.fromkeys((*names, "unexpected"))}
+    compose = SimpleNamespace(services=names, model=lambda: model)
+    with pytest.raises(runtime.OpsError, match="nieoczekiwany zestaw"):
+        release.stage_model(compose, "rc-a")
+
+
+def test_monitoring_archive_requires_all_four_local_images(tmp_path):
+    configs = {f"radh-{kind}:rc-a": kind.encode() for kind in ("runtime", "web", *runtime.MONITORING_IMAGES)}
+    manifest = {"images": {tag.split(":")[0]: {
+        "reference": tag, "id": "sha256:" + hashlib.sha256(body).hexdigest(),
+    } for tag, body in configs.items()}}
+    path = tmp_path / "monitoring.tar"
+    make_archive(path, configs)
+    release.validate_archive(path, manifest)
+    del configs["radh-alertmanager:rc-a"]
+    make_archive(path, configs)
+    with pytest.raises(runtime.OpsError, match="dokładnego zestawu obrazów"):
+        release.validate_archive(path, manifest)
+
+
+def test_mount_loss_and_volume_compatibility(tmp_path):
+    container, model = runtime_fixture("backend", tmp_path)
+    container["Mounts"] = [mount for mount in container["Mounts"]
+                           if mount["Destination"] != "/run/secrets/mallory.previous"]
+    assert not runtime.inspect_service(container, "backend", "staging", model, PROJECT, tmp_path)[
+        "wyłącznie dozwolone bindy, bez kodu, docker.sock i CA"
+    ]
+    assert not runtime.volume_compatible({"Driver": "local", "Labels": {}})
+    assert runtime.volume_compatible({"Driver": "local", "Labels": {
+        runtime.VOLUME_COMPATIBILITY: runtime.MONITORING_IMAGES["prometheus"],
+    }})

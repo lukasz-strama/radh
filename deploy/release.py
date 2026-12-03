@@ -6,6 +6,7 @@ import json
 import os
 import re
 import tarfile
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from fcntl import LOCK_EX, LOCK_NB, flock
 from pathlib import Path
@@ -13,7 +14,12 @@ from tempfile import NamedTemporaryFile
 
 from deploy.smoke import Client, SmokeError, create_session, run_smoke
 from deploy.verify_runtime import ROOT, ROLES, SERVICES, Compose, OpsError, audit, command, docker_json
-from deploy.verify_runtime import ports_from_model, safe_staging_service, valid_web_ports
+from deploy.verify_runtime import (
+    MONITORING, MONITORING_CONFIG, MONITORING_IMAGES, PROMETHEUS_VOLUME, VOLUME_COMPATIBILITY,
+    expected_mounts, metrics_mount_ok, ports_from_model, safe_staging_service, secret_metadata_ok,
+    tls_mount_ok, valid_web_ports, volume_compatible,
+)
+from deploy.monitoring_checks import verify_monitoring
 
 STORAGE = ROOT / ".local/releases"
 PROJECT = "radh-staging"
@@ -22,6 +28,12 @@ REVISION = re.compile(r"[0-9a-f]{40}")
 EPOCH = re.compile(r"[0-9a-f]{32}")
 VERSION = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 VARIANTS = {"runtime": "runtime", "web": "staging"}
+SCHEMA = 2
+
+
+def service_images(monitoring):
+    names = SERVICES + (MONITORING if monitoring else ())
+    return {name: name if name == "web" or name in MONITORING_IMAGES else "runtime" for name in names}
 
 
 def require(condition, message):
@@ -84,20 +96,32 @@ def check_compose_fingerprint(manifest, model):
 def stage_model(compose, version):
     model = compose.model()
     services = model["services"]
-    require(set(services) == set(SERVICES), "Model stagingu musi zawierać pięć usług RADH.")
-    for name in SERVICES:
-        kind = "web" if name == "web" else "runtime"
+    require(set(services) == set(compose.services), "Model stagingu zawiera nieoczekiwany zestaw usług.")
+    mapping = service_images(compose.monitoring)
+    for name in compose.services:
+        kind = mapping[name]
         service = services[name]
-        expected_build = {"context": str(ROOT), "dockerfile": f"deploy/{kind}.Dockerfile"}
-        if kind == "web":
-            expected_build["target"] = "staging"
-        require(service["image"] == reference(kind, version) and service["build"] == expected_build,
+        expected_build = None
+        if name in SERVICES:
+            expected_build = {"context": str(ROOT), "dockerfile": f"deploy/{kind}.Dockerfile"}
+            if kind == "web":
+                expected_build["target"] = "staging"
+        require(service["image"] == MONITORING_IMAGES.get(kind, reference(kind, version))
+                and service.get("build") == expected_build,
                 "Model zawiera nieoczekiwany obraz lub nadpisuje instrukcje budowania stagingu.")
         require(safe_staging_service(name, model, ROOT), f"Konfiguracja {name} narusza politykę stagingu.")
     networks = model["networks"]
-    require(set(networks) == {"edge", "services"} and networks["services"].get("internal") is True
-            and all(network.get("driver", "bridge") == "bridge" and not network.get("external")
-                    for network in networks.values()), "Niepoprawne sieci stagingu.")
+    names = {"edge", "services"} | ({"monitoring"} if compose.monitoring else set())
+    require(set(networks) == names and all(
+        network.get("internal", False) is (name != "edge")
+        and network.get("driver", "bridge") == "bridge" and not network.get("external")
+        and network["name"] == f"{compose.project}_{name}"
+        for name, network in networks.items()
+    ), "Niepoprawne sieci stagingu.")
+    volume = {"name": f"{compose.project}_{PROMETHEUS_VOLUME}",
+              "labels": {VOLUME_COMPATIBILITY: MONITORING_IMAGES["prometheus"]}}
+    require(model.get("volumes", {}) == ({PROMETHEUS_VOLUME: volume} if compose.monitoring else {}),
+            "Niepoprawna konfiguracja wolumenu Prometheusa.")
     trusted_proxy = services["web"]["networks"]["services"]["ipv4_address"]
     require(services["backend"]["environment"]["FORWARDED_ALLOW_IPS"] == trusted_proxy,
             "Backend musi ufać wyłącznie adresowi web w sieci services.")
@@ -126,12 +150,13 @@ def base_images():
 
 
 def image_metadata(image, kind, manifest):
-    labels = image.get("Config", {}).get("Labels") or {}
-    fields = {"version": "version", "revision": "git_sha", "created": "built_at"}
-    require(all(labels.get(f"org.opencontainers.image.{label}") == manifest[field]
-                for label, field in fields.items())
-            and labels.get("io.radh.image.variant") == VARIANTS[kind],
-            "Metadane OCI lub wariant obrazu nie pasują do wydania stagingowego.")
+    if kind not in MONITORING_IMAGES:
+        labels = image.get("Config", {}).get("Labels") or {}
+        fields = {"version": "version", "revision": "git_sha", "created": "built_at"}
+        require(all(labels.get(f"org.opencontainers.image.{label}") == manifest[field]
+                    for label, field in fields.items())
+                and labels.get("io.radh.image.variant") == VARIANTS[kind],
+                "Metadane OCI lub wariant obrazu nie pasują do wydania stagingowego.")
     image_id = image["Id"]
     require(IMAGE_ID.fullmatch(image_id) and image["Os"] == "linux"
             and image["Architecture"] in ("amd64", "arm64"), "Niepoprawna tożsamość lub platforma obrazu.")
@@ -165,10 +190,22 @@ def receipt_path(version):
     return STORAGE / f"{version}.verified.json"
 
 
-def load_manifest(version, *, verified=False):
+def monitoring_integrity(monitoring):
+    return {f"deploy/monitoring/{name}": file_digest(ROOT / "deploy/monitoring" / name)
+            for names in MONITORING_CONFIG.values() for name in names} if monitoring else {}
+
+
+def load_manifest(version, *, monitoring=False, verified=False):
     manifest = read_json(manifest_path(version))
-    require(manifest["schema"] == 1 and manifest["version"] == version
-            and REVISION.fullmatch(manifest["git_sha"]) and set(manifest["images"]) == set(VARIANTS)
+    require(manifest["schema"] == SCHEMA,
+            "Nieobsługiwany schemat wydania. Zbuduj nowy zestaw ze wsparciem rotacji tokenów.")
+    mapping = service_images(monitoring)
+    require(manifest["variant"] == ("monitoring" if monitoring else "basic")
+            and manifest["services"] == mapping, "Manifest ma niezgodny wariant lub zestaw usług.")
+    require(manifest["version"] == version and REVISION.fullmatch(manifest["git_sha"])
+            and set(manifest["images"]) == set(mapping.values())
+            and all(record.get("source") == MONITORING_IMAGES.get(kind)
+                    for kind, record in manifest["images"].items())
             and all(record["reference"] == reference(kind, version) and IMAGE_ID.fullmatch(record["id"])
                     and record["platform"] in ("linux/amd64", "linux/arm64")
                     for kind, record in manifest["images"].items()), "Niepoprawny manifest zestawu.")
@@ -177,7 +214,8 @@ def load_manifest(version, *, verified=False):
     if verified:
         receipt = read_json(receipt_path(version))
         require(receipt["manifest_sha256"] == digest(manifest) and receipt["runtime"]["passed"] is True
-                and receipt["smoke"] == "PASS", "Brak udokumentowanej weryfikacji tego zestawu.")
+                and receipt["smoke"] == "PASS"
+                and receipt["monitoring"] == ("PASS" if monitoring else "NOT RUN"), "Brak udokumentowanej weryfikacji tego zestawu.")
     return manifest
 
 
@@ -188,18 +226,28 @@ def build(compose, version):
             "Przed budowaniem wersji zatwierdź wszystkie pliki źródłowe.")
     revision = command(["git", "rev-parse", "HEAD"], label="Git SHA").strip()
     require(REVISION.fullmatch(revision), "Niepoprawny Git SHA.")
-    refs = {reference(kind, version) for kind in VARIANTS}
+    mapping = service_images(compose.monitoring)
+    kinds = tuple(dict.fromkeys(mapping.values()))
+    refs = {reference(kind, version) for kind in kinds}
     require(not refs & listed_images(), "Co najmniej jeden tag tej wersji już istnieje.")
     model, _, _ = stage_model(compose, version)
-    manifest = {"schema": 1, "version": version, "git_sha": revision, "built_at": timestamp(),
+    manifest = {"schema": SCHEMA, "version": version, "git_sha": revision, "built_at": timestamp(),
+                "variant": "monitoring" if compose.monitoring else "basic", "services": mapping,
+                "monitoring_config": monitoring_integrity(compose.monitoring),
                 "compose_sha256": compose_fingerprint(model), "base_images": base_images()}
+    if compose.monitoring:
+        for kind, source in MONITORING_IMAGES.items():
+            command(["docker", "pull", source], label=f"Pobranie przypiętego obrazu {kind}", show=True)
+            command(["docker", "tag", source, reference(kind, version)], label=f"Tag zestawu {kind}")
     compose.run("build", "--build-arg", f"RADH_VERSION={version}", "--build-arg", f"RADH_REVISION={revision}",
                 "--build-arg", f'RADH_CREATED={manifest["built_at"]}', "backend", "web", show=True)
     require(not command(["git", "status", "--porcelain"], label="Stan drzewa Git").strip()
             and command(["git", "rev-parse", "HEAD"], label="Git SHA").strip() == revision,
             "Źródła zmieniły się podczas budowania. Zestaw wymaga ponownego zbudowania pod nową wersją.")
     manifest["images"] = {kind: image_metadata(inspect_image(reference(kind, version)), kind, manifest)
-                          for kind in VARIANTS}
+                          for kind in kinds}
+    for kind in MONITORING_IMAGES.keys() & manifest["images"].keys():
+        manifest["images"][kind]["source"] = MONITORING_IMAGES[kind]
     require(len({record["platform"] for record in manifest["images"].values()}) == 1,
             "Obrazy wydania muszą być zbudowane dla tej samej platformy.")
     write_json(manifest_path(version), manifest)
@@ -213,11 +261,51 @@ def backend_epoch(client):
     return epoch
 
 
-def deploy(compose, version, ca_file, *, rollback):
-    manifest = load_manifest(version, verified=rollback)
-    model, address, diagnostics = stage_model(compose, version)
+@contextmanager
+def local_image_override(compose, manifest):
+    if not compose.monitoring:
+        yield []
+        return
+    overrides = {"services": {name: {"image": manifest["images"][name]["reference"]}
+                              for name in MONITORING_IMAGES}}
+    with NamedTemporaryFile(mode="wb", suffix=".json") as file:
+        file.write(canonical(overrides))
+        file.flush()
+        yield ["-f", file.name]
+
+
+def verify_existing_volume(compose, model):
+    if not compose.monitoring:
+        return
+    expected = model["volumes"][PROMETHEUS_VOLUME]
+    name = expected["name"]
+    names = command(["docker", "volume", "ls", "--format", "{{.Name}}"], label="Lista wolumenów").splitlines()
+    if name in names:
+        volume, = docker_json("volume", "inspect", name)
+        require(volume_compatible(volume),
+                "Istniejący wolumen Prometheusa ma niepotwierdzoną zgodność. Skonsultuj migrację danych.")
+
+
+def deployment_preflight(compose, manifest, model):
     check_compose_fingerprint(manifest, model)
+    require(manifest["monitoring_config"] == monitoring_integrity(compose.monitoring),
+            "Treść konfiguracji monitoringu różni się od manifestu.")
+    require(all(secret_metadata_ok(expected_mounts(name, "staging", ROOT)) for name in compose.services),
+            "Pliki poświadczeń wymagają 10001:10001/0400. Uruchom init_secrets.py przed wdrożeniem.")
+    require(tls_mount_ok(ROOT), "Mount web musi zawierać wyłącznie pliki serwera TLS i HSTS.")
+    if compose.monitoring:
+        require(metrics_mount_ok(Path("/var/lib/radh-monitoring")),
+                "Utwórz chroniony snapshot metryk przed wdrożeniem monitoringu.")
+    existing = set(compose.run("ps", "--all", "--format", "{{.Service}}").splitlines())
+    require(existing <= set(compose.services), "Projekt zawiera usługi spoza wybranego wariantu stagingu.")
+    verify_existing_volume(compose, model)
     check_images(manifest)
+
+
+def deploy(compose, version, ca_file, *, rollback):
+    manifest = load_manifest(version, monitoring=compose.monitoring, verified=rollback)
+    model, address, diagnostics = stage_model(compose, version)
+    deployment_preflight(compose, manifest, model)
     client = Client("https://radh.test", ca_file, address)
     old_epoch = None
     probe = None
@@ -230,10 +318,10 @@ def deploy(compose, version, ca_file, *, rollback):
             if probe is not None:
                 raise
             print("NOT RUN utrata sesji: poprzedni koordynator nie udostępnił sesji kontrolnej.")
-        compose.run("up", "-d", "--no-build", "--pull", "never", "--force-recreate",
-                    "--wait", "--wait-timeout", "90", show=True)
-        ids = {service: manifest["images"]["web" if service == "web" else "runtime"]["id"]
-               for service in SERVICES}
+        with local_image_override(compose, manifest) as override:
+            compose.run("up", "-d", "--no-build", "--pull", "never", "--force-recreate",
+                        "--wait", "--wait-timeout", "90", show=True, override=override)
+        ids = {service: manifest["images"][kind]["id"] for service, kind in manifest["services"].items()}
         runtime = audit(compose, model, ids)
         require(runtime["passed"], "Kontrola runtime nie przeszła.")
         if probe:
@@ -241,9 +329,15 @@ def deploy(compose, version, ca_file, *, rollback):
             client.request("GET", probe[0], token=probe[1], expected=(404,), retry=False)
             print("PASS zmiana epoki i odrzucenie starego poświadczenia sesji.")
         run_smoke(client, diagnostics)
+        if compose.monitoring:
+            verify_monitoring(compose, address, ca_file)
+            verify_existing_volume(compose, model)
+            require(manifest["monitoring_config"] == monitoring_integrity(True),
+                    "Konfiguracja monitoringu zmieniła się podczas wdrożenia.")
         write_json(receipt_path(version), {"manifest_sha256": digest(manifest), "checked_at": timestamp(),
                                           "runtime": runtime, "smoke": "PASS", "diagnostics": diagnostics,
-                                          "session_reset": "PASS" if probe else "NOT RUN"})
+                                          "session_reset": "PASS" if probe else "NOT RUN",
+                                          "monitoring": "PASS" if compose.monitoring else "NOT RUN"})
         print(f"PASS staging używa zweryfikowanego zestawu {version}.")
     finally:
         if probe:
@@ -299,7 +393,7 @@ def validate_archive(path, manifest):
     expected = {record["reference"]: record for record in manifest["images"].values()}
     with tarfile.open(path, "r:*") as archive:
         configs = docker_archive_configs(archive)
-        require(configs.keys() == expected.keys(), "Archiwum nie zawiera dokładnej pary obrazów z manifestu.")
+        require(configs.keys() == expected.keys(), "Archiwum nie zawiera dokładnego zestawu obrazów z manifestu.")
         try:
             index = archive.extractfile("index.json")
         except KeyError:
@@ -311,18 +405,18 @@ def validate_archive(path, manifest):
                     name = archive_reference(entry["annotations"]["io.containerd.image.name"])
                     require(name not in targets, "Indeks OCI zawiera powtórzony tag.")
                     targets[name] = entry["digest"]
-            require(targets.keys() == expected.keys(), "Indeks OCI nie zawiera dokładnej pary tagów.")
+            require(targets.keys() == expected.keys(), "Indeks OCI nie zawiera dokładnego zestawu tagów.")
         for name, record in expected.items():
             # Klasyczny magazyn używa skrótu konfiguracji, containerd skrótu deskryptora obrazu.
             if targets:
                 require(oci_runtime_config(archive, targets[name], record["platform"]) == configs[name],
                         "Indeksy Docker i OCI wskazują różne konfiguracje obrazu.")
             require(record["id"] in (configs[name], targets.get(name)),
-                    "Archiwum nie zawiera dokładnej pary obrazów z manifestu.")
+                    "Archiwum nie zawiera dokładnego zestawu obrazów z manifestu.")
 
 
-def archive_images(version, *, importing):
-    manifest = load_manifest(version, verified=True)
+def archive_images(version, *, importing, monitoring=False):
+    manifest = load_manifest(version, monitoring=monitoring, verified=True)
     archive = STORAGE / f"{version}.tar"
     checksum = STORAGE / f"{version}.tar.sha256"
     if importing:
@@ -353,6 +447,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--env-file", type=Path, default=Path(".env.staging"))
     parser.add_argument("--ca-file", type=Path)
+    parser.add_argument("--monitoring", action="store_true")
     parser.add_argument("action", choices=("build", "deploy", "rollback", "export", "import"))
     parser.add_argument("version")
     args = parser.parse_args()
@@ -367,14 +462,14 @@ def main():
             flock(lock, LOCK_EX | LOCK_NB)
         except BlockingIOError:
             raise OpsError("Trwa już inna operacja na zestawie stagingowym.") from None
-        compose = Compose("staging", PROJECT, args.env_file.resolve(), args.version)
+        compose = Compose("staging", PROJECT, args.env_file.resolve(), args.version, monitoring=args.monitoring)
         if args.action == "build":
             build(compose, args.version)
         elif args.action in ("deploy", "rollback"):
             require(args.ca_file is not None, "Wymagany --ca-file z publicznym certyfikatem lokalnego CA.")
             deploy(compose, args.version, args.ca_file, rollback=args.action == "rollback")
         else:
-            archive_images(args.version, importing=args.action == "import")
+            archive_images(args.version, importing=args.action == "import", monitoring=args.monitoring)
 
 
 if __name__ == "__main__":

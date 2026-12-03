@@ -1,5 +1,7 @@
 name: radh-staging
 
+x-prometheus-image: &prometheus-image prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996
+
 x-journald: &journald
   driver: journald
   options:
@@ -58,7 +60,7 @@ services:
       retries: 3
 
   alertmanager:
-    image: prom/alertmanager:v0.28.1
+    image: prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba
     user: "65534:65534"
     read_only: true
     command:
@@ -89,7 +91,7 @@ services:
       retries: 3
 
   prometheus:
-    image: prom/prometheus:v3.5.0
+    image: *prometheus-image
     user: "65534:65534"
     read_only: true
     command:
@@ -132,4 +134,6 @@ networks:
     internal: true
 
 volumes:
-  prometheus-data: {}
+  prometheus-data:
+    labels:
+      io.radh.prometheus.compatibility: *prometheus-image

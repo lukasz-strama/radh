@@ -2,7 +2,10 @@
 
 Procedura działa na dedykowanej VM #119 z działającą zaporą, plikami tokenów
 ról i certyfikatem dla `radh.test`. Używa projektu Compose `radh-staging` i
-istniejących pięciu usług. Zaplanuj przerwę. Wymiana kontenerów odtwarza backend
+pięciu usług aplikacji. Flaga `--monitoring` wybiera dziewięć usług z
+`compose.monitoring.yaml`. Pozostałe polecenia z tej instrukcji, w tym
+eksport i import, wymagają tej samej flagi dla wersji monitoringowej.
+Zaplanuj przerwę. Wymiana kontenerów odtwarza backend
 i usuwa sesje z pamięci. Przeprowadzaj operacje w tym samym katalogu repozytorium
 na VM, z tego samego lokalnego Docker Engine.
 
@@ -14,7 +17,11 @@ Narzędzie wymaga czystego drzewa Git i odmawia nadpisania istniejącego manifes
 lub tagu. Jeżeli budowanie przerwie się po zapisaniu jednego obrazu, wybierz nową
 wersję i pozostaw wcześniej zatwierdzoną parę.
 
-Manifest `.local/releases/<wersja>.json` zawiera identyfikator wydania, pełny
+Manifest `.local/releases/<wersja>.json` w schemacie 2 zapisuje wariant,
+mapowanie wszystkich usług na obrazy, digesty Prometheusa i Alertmanagera
+oraz SHA-256 czterech plików konfiguracji monitoringu. Stary schemat sprzed
+rotacji tokenów jest odrzucany z instrukcją zbudowania nowego zestawu.
+Manifest zawiera też identyfikator wydania, pełny
 Git SHA, czas rozpoczęcia budowy UTC, platformę, przypięte referencje baz,
 referencje i lokalne image ID obu obrazów oraz SHA-256 znormalizowanego modelu
 uruchomieniowego Compose. Każdy obraz otrzymuje te same metadane OCI wersji,
@@ -72,12 +79,32 @@ serializowane przez lokalną blokadę. W trakcie pracy nie używaj równolegle
 Kontrole runtime obejmują UID/GID `101:101` dla web oraz `10001:10001`
 dla pozostałych usług, capabilities, no-new-privileges, read-only, tmpfs,
 namespace, pamięć, CPU, PID, porty, sieci i zdrowie usług. Wymagane ścieżki
-bind mountów to poszczególne pliki ról oraz katalog certyfikatu serwera i
+bind mountów to sześć slotów bieżących i poprzednich tokenów łącznie dla backendu,
+po jednym bieżącym pliku dla węzłów oraz katalog certyfikatu serwera i
 konfiguracji HSTS dla web. CA prywatne pozostaje na VM poza tym katalogiem.
 Raport pokazuje wyniki i image ID. Surowe środowisko kontenerów, zawartość plików
 i poświadczenia pozostają poza raportem. Przy błędzie Dockera sprawdź dostęp do
 lokalnego socketu i na VM odczytaj status przez `docker compose ps` z poniższymi
 flagami.
+
+### Wariant z monitoringiem
+
+`build --monitoring` pobiera przypięte obrazy Prometheusa i Alertmanagera
+jawnie podczas przygotowania. Lokalne tagi zestawu przenoszą te same obrazy
+w archiwum i pozwalają uruchomić Compose z `--pull never` po imporcie.
+`ops-metrics` i `alert-receiver` współdzielą obraz runtime. Po runtime i smoke
+sprawdzane są prywatne cele Prometheusa, serie metryk i aktualność snapshotu.
+Dopiero po tym powstaje potwierdzenie wersji.
+
+Wolumen danych Prometheusa pozostaje na miejscu. Wymagana jest etykieta
+zgodności z przypiętym obrazem Prometheusa. Wcześniejszy wolumen bez tej
+etykiety lub z innym obrazem wymaga uzgodnionej migracji danych. Automatyczny
+rollback odmawia pracy w takim przypadku, przy zmianie polityki Compose lub
+przy zmianie treści konfiguracji monitoringu. Journald, konfiguracja hosta,
+firewall, jednostki i timer kolektora, aktualne sloty rotacji i TLS pozostają
+po stronie operatora. Archiwum zawiera wyłącznie obrazy.
+
+[Jedna komenda na etap odbioru na VM](../../deploy/acceptance/README.md).
 
 ## Próba A → B → A i sesje
 
@@ -179,6 +206,8 @@ Obsługiwane platformy obrazów to `linux/amd64` i `linux/arm64`.
 | Python 3.12.16 slim bookworm | `44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64` |
 | Node 22.23.5 bookworm slim | `be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb` |
 | Nginx 1.30.6 alpine3.24 | `901e593c95dc85f5a729f5765516321366ef4ac401821431d408897e95287d0a` |
+| Prometheus v3.5.0 | `63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996` |
+| Alertmanager v0.28.1 | `27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba` |
 
 Wartości potwierdzono 2026-12-03 w Docker Hub przez odczyt indeksu z API
 rejestru, porównanie jego SHA-256 z `Docker-Content-Digest` i sprawdzenie
@@ -192,7 +221,10 @@ istniejące lockfile. Zmienne repozytoria APT, dostępność indeksów pakietów
 czas budowania ograniczają reprodukowalność bitową.
 [Docker Buildx imagetools inspect](https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/)
 
-Na hoście QA z parą zaimportowaną do lokalnego Dockera wykonaj dla obu ID.
+Na hoście QA zaimportuj i sprawdź zestaw w lokalnym Dockerze. Poniżej
+przykład dla wariantu z monitoringiem. Wariant podstawowy skanuje wyłącznie
+`runtime` i `web`. Automatyczny etap `scan` zapisuje także Git SHA, ID i datę
+bazy na potrzeby triage.
 Jako operator zapewnij Trivy aktualną bazę podatności i dostęp do Dockera.
 Zachowaj datę, wersje narzędzi, manifest, surowe raporty i uzasadnienie triage.
 
@@ -200,7 +232,7 @@ Zachowaj datę, wersje narzędzi, manifest, surowe raporty i uzasadnienie triage
 # W powłoce z dostępem do obrazu i manifestu, w katalogu RADH
 evidence=.local/releases
 version=rc-a
-for kind in runtime web; do
+for kind in runtime web prometheus alertmanager; do
   image_id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["images"][sys.argv[2]]["id"])' \
     "$evidence/$version.json" "$kind") || exit 1
   trivy image --image-src docker --format cyclonedx \

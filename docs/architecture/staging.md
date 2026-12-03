@@ -328,3 +328,7 @@ firewalla. Ponowne uruchomienie może użyć tych samych plików. Staging
 dostarcza dowody lokalne. Niezależny odbiór #127/#128 oraz osobny odbiór
 publicznej infrastruktury wymagają własnych wyników. Publiczna beta
 pozostaje **NO-GO**.
+
+## Odbiór pełnego stagingu
+
+Wariant z monitoringiem i rotacją używa dziewięciu usług. Użyj [etapów odbioru VM](../../deploy/acceptance/README.md).

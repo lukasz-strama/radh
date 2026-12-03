@@ -1,5 +1,24 @@
 # Weryfikacja wdrożenia RADH
 
+## PR #139 po integracji rotacji i monitoringu
+
+Baza integracji `163d34f` zawiera PR #136, #137 i #138. Wyniki poniżej
+dotyczą zaktualizowanego brancha. Próby VM z wcześniejszego SHA opisano osobno.
+
+| Kontrola | Wynik |
+| --- | --- |
+| Znormalizowany model stagingu | PASS. Wariant podstawowy 5 usług/2 obrazy, wariant monitoringowy 9 usług/4 obrazy. Walidacja Compose local i LAN także przeszła. |
+| Testy wdrożeniowe, bezpieczeństwa i metryk | PASS, 73 testy. |
+| Smoke RSA/DH i rotacja tokenów na rzeczywistych procesach przez loopback | PASS, 2 testy. |
+| Indeksy Docker Hub Prometheus i Alertmanager dla amd64/arm64 | PASS. Porównano SHA-256 treści indeksów z nagłówkiem rejestru. |
+| Składnia skryptu Bash i `git diff --check` | PASS. ShellCheck niedostępny. |
+| Build, audyt 9 usług, eksport/import, A → B → A i alarmy na aktualnym SHA | NOT RUN. Socket Dockera na hoście niedostępny. Na VM pozostawiono bieżące wdrożenie do czasu decyzji operatora. |
+| SBOM, skany HIGH/CRITICAL oraz triage | NOT RUN na aktualnym SHA. |
+
+[Etapy odbioru VM i pakiet raportów](../../deploy/acceptance/README.md)
+przygotowują dowody dla G16, G20 i G23 oraz próby integracyjne G10, G13, G14,
+G18 i G19. Niezależny odbiór #127/#128 i publiczny status NO-GO pozostają aktualne.
+
 ## Utwardzenie, obrazy i rollback — #120
 
 Weryfikacja z 2026-12-03 na Fedorze 44 x86_64, Python 3.14.10, Compose
