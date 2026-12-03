@@ -4,6 +4,16 @@ Uruchamiaj jako root z katalogu checkoutu gałęzi PR #139. Zachowaj
 konfigurację sieci, firewalla, `.env.staging` i TLS z istniejącej VM.
 Użyj nowych nazw wydań, ponieważ stare manifesty sprzed #137 mają inny schemat.
 
+Całą próbę można uruchomić jednym poleceniem. Po jednym potwierdzeniu skrypt
+przechodzi do kolejnego etapu dopiero po zaliczeniu poprzedniego i zbiera
+dostępne dowody także przy błędzie.
+
+```bash
+bash deploy/acceptance/run-acceptance.sh all rc-monitor-a rc-monitor-b
+```
+
+W razie potrzeby wykonuj etapy osobno, zachowując ich kolejność.
+
 ```bash
 export RADH_EVIDENCE=$(date -u +%Y%m%dT%H%M%SZ)
 runner=deploy/acceptance/run-acceptance.sh

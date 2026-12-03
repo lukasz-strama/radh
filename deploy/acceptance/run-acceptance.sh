@@ -5,7 +5,8 @@ umask 077
 
 usage() {
   printf '%s\n' 'Użycie w checkout na VM: run-acceptance.sh ETAP ARGUMENTY' \
-    'preflight | deploy WERSJA [--setup-host] | prepare-b A B | rollback A B' \
+    'all WERSJA_A WERSJA_B | preflight | deploy WERSJA [--setup-host]' \
+    'prepare-b A B | rollback A B' \
     'rotation WERSJA | monitoring WERSJA [--faults] | scan WERSJA | collect'
 }
 
@@ -35,6 +36,7 @@ die() { say "FAIL: $*" >&2; exit 1; }
 as_root() { [[ $EUID -eq 0 ]] || die 'Uruchom etap jako root na dedykowanej VM.'; }
 confirm() {
   local answer
+  if [[ "${approved:-no}" == yes ]]; then return; fi
   say "$1"
   read -r -p 'Wpisz TAK, aby wykonać operację: ' answer
   [[ "$answer" == TAK ]] || die 'Brak potwierdzenia operatora.'
@@ -117,11 +119,22 @@ save_verification() {
 }
 
 prepare_b() {
-  local a=$1 b=$2 original branch
+  local a=$1 b=$2 original branch revision
+  [[ -f "$store/$a.json" && -f "$store/$a.verified.json" ]] ||
+    die "Wersja A ($a) wymaga udanego deploy i zapisanego potwierdzenia."
   [[ "$a" != "$b" && ! -e "$store/$b.json" ]] || die 'Wybierz nową wersję B.'
   [[ -z "$(git status --porcelain)" ]] || die 'Checkout musi być czysty.'
   original=$(git rev-parse HEAD)
-  [[ $(python3 -c 'from deploy.release import load_manifest; import sys; print(load_manifest(sys.argv[1], monitoring=True, verified=True)["git_sha"])' "$a") == "$original" ]] ||
+  revision=$(python3 - "$a" <<'PY'
+import sys
+from deploy.release import load_manifest, OpsError
+try:
+    print(load_manifest(sys.argv[1], monitoring=True, verified=True)["git_sha"])
+except (OpsError, OSError, KeyError, TypeError, ValueError):
+    raise SystemExit("FAIL: nie można zweryfikować manifestu wydania A.") from None
+PY
+  )
+  [[ "$revision" == "$original" ]] ||
     die 'Przejdź do SHA wersji A w tym samym katalogu.'
   branch="qa/120-rollback-$b"
   for file in backend/radh-staging-rollback-probe.txt frontend/public/radh-staging-rollback-probe.txt; do
@@ -274,14 +287,13 @@ run_stage() {
     *) usage; return 2;;
   esac
 }
-case "$stage" in
-  preflight) as_root; preflight;;
-  collect) as_root; collect;;
-  deploy|prepare-b|rollback|rotation|monitoring|scan)
+log_stage() (
+    local stage=$1
+    shift
     printf 'FAIL lub przerwano\n' > "$out/$stage.status"
     # Podpowłoka zachowuje errexit i pozwala zapisać osobny status po zakończeniu.
     set +e
-    (set -e; run_stage "$@") | tee "$out/$stage.log"
+    (set -e; run_stage "$@") 2>&1 | tee "$out/$stage.log"
     results=("${PIPESTATUS[@]}")
     if (( results[0] == 3 )); then printf 'NOT RUN\n' > "$out/$stage.status"
     elif (( results[0] == 0 && results[1] == 0 )); then printf 'PASS\n' > "$out/$stage.status"
@@ -289,6 +301,33 @@ case "$stage" in
     say "Dowody: $out"
     (( results[0] == 0 )) || exit "${results[0]}"
     exit "${results[1]}"
-    ;;
+)
+
+all_stages() {
+  local a=$1 b=$2 approved=no
+  as_root
+  version_arg "$a"
+  version_arg "$b"
+  [[ "$a" != "$b" ]] || die 'Wybierz dwie odrębne wersje.'
+  confirm 'Pełny odbiór odtworzy staging, zakończy sesje, może skonfigurować journald i kolektor, zrotuje tokeny oraz sprawdzi kontrolowane alarmy.'
+  approved=yes
+  trap 'status=$?; trap - EXIT; collect || true; exit "$status"' EXIT
+  if systemctl is-active --quiet radh-monitoring-metrics.timer; then
+    log_stage deploy "$a"
+  else
+    log_stage deploy "$a" --setup-host
+  fi
+  log_stage prepare-b "$a" "$b"
+  log_stage rollback "$a" "$b"
+  log_stage rotation "$a"
+  log_stage monitoring "$a" --faults
+  log_stage scan "$a"
+}
+
+case "$stage" in
+  preflight) as_root; preflight;;
+  collect) as_root; collect;;
+  all) [[ $# == 2 ]] || { usage; exit 2; }; all_stages "$@";;
+  deploy|prepare-b|rollback|rotation|monitoring|scan) log_stage "$stage" "$@";;
   *) usage; exit 2;;
 esac
