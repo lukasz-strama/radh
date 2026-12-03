@@ -1,0 +1,20 @@
+RADH main 67079d81a4824aa3fa0739d6b2f1de8ada24848d, 2026-12-03
+Workflow Testy 47150673218 — success
+  CTest 2 PASS
+  pytest 1661 PASS, 157 SKIP, 0 FAIL, 0 XFAIL
+  Backend pytest 95 PASS
+  Vitest 135 PASS, lint i build success
+Workflow Testy E2E UI 47150673262 — success
+  Chrome 84 PASS, 0 FAIL, 0 SKIP, 0 XFAIL
+  Firefox 84 PASS, 0 FAIL, 0 SKIP, 0 XFAIL
+Artefakty 15749980649 (JUnit), 15749197048 (Chrome), 15749696227 (Firefox)
+
+Kandydat lokalny po poprawce.
+pytest 1663 PASS, 157 SKIP, 0 FAIL, 0 XFAIL.
+SHA-256 diffu zmian wykonawczych i testów: d6f1e5c03f2217c5d1db268f52896bfae3d06fe3d8b95f67ece08f446cd434d4
+
+Późniejsza zmiana lockfile: pip-audit 0 ustaleń dla 14 zależności.
+SHA-256 diffu wykonawczego wraz z lockfile:
+3fba222d286a15299177c384e8d2cdb3ad468ee1e20989ba1a5fde49ba663767
+Pierwszy start LeakSanitizer w sandboxie dostał błąd ptrace.
+Powtórzenie poza tym ograniczeniem przeszło bez wyłączenia LeakSanitizer.

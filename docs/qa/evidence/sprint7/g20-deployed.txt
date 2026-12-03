@@ -1,0 +1,44 @@
+SHA 7837ff4da8460b5fcc0a1042a5bc56ab03b1e491
+VERSION g20-candidate-20261203
+VARIANT monitoring
+MANIFEST_SHA256 807582282ea20a1dd383321273fa982780f1abc77c36eb31aa19ee00e42d03a6
+IMAGE alertmanager radh-alertmanager:g20-candidate-20261203 sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+IMAGE prometheus radh-prometheus:g20-candidate-20261203 sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+IMAGE runtime radh-runtime:g20-candidate-20261203 sha256:8999d4ec11438f92f7c27769eb9a70d35671a92d2d5e130cd4c6166cbff76fb1
+IMAGE web radh-web:g20-candidate-20261203 sha256:58ad0c287cf7f302f12cfae79192fb31f9cd37a2606bfabffbfda1194bc2e769
+RECEIPT PASS PASS True PASS
+DATABASE {"Version":2,"NextUpdate":"2026-12-04T13:06:23.121645441Z","UpdatedAt":"2026-12-03T13:06:23.121645681Z","DownloadedAt":"2026-12-03T17:51:59.656992688Z"}
+SCAN runtime HIGH 54 CRITICAL 0 JSON_SHA256 135b2ef4d489588e89d72da0876d2a96fb9d0dd240c525b50a134752a61718f9 SBOM_SHA256 9065b4fe12c817c91a6b0e42c0a64f2c45f557ca790ed92b7cb93e7104c8b7f5
+SCAN web HIGH 13 CRITICAL 0 JSON_SHA256 a58cb28dfb4faf5edfa52d18e79ffa2bd43165f8d1ada611460990b1c277db49 SBOM_SHA256 6301e70f2c2a4562066993218ddb175d5955ce9fd86dc646d54cb9cad574a5aa
+SCAN prometheus HIGH 2 CRITICAL 0 JSON_SHA256 a372e93ec8e5425270aa65c2dfe862475b5420e3b729ddb735d4eadbd3f18c12 SBOM_SHA256 a658a6be4d60072f203c35625b9e0cd6e6590b5c85875e38c8551c812137797d
+SCAN alertmanager HIGH 2 CRITICAL 0 JSON_SHA256 c97a43f6c22a567453737d8e562f4a99407cb4cb10e5151b996d45e235c376a7 SBOM_SHA256 2f4220cea551f6db9f87290639d107f03bb4a686f27e5641cd58e8837076eb90
+SERVICE_HEALTH
+alert-receiver running healthy
+alertmanager running healthy
+alice running healthy
+backend running healthy
+bob running healthy
+mallory running healthy
+ops-metrics running healthy
+prometheus running healthy
+web running healthy
+SMOKE_TAIL
+alert-receiver: PASS wyłącznie przypisane sekrety ról
+alert-receiver: PASS obraz wydania
+alert-receiver: PASS metadane plików poświadczeń
+PASS zmiana epoki i odrzucenie starego poświadczenia sesji.
+Allowlista proxy: OK
+RSA liczbowy, ASCII i UTF-8: OK
+Normal i MITM zakończone; równoległe starty: OK
+Zaobserwowano oba running.
+Autoryzacja, idempotencja, izolacja i diagnostyka: OK
+Cleanup własnych sesji: OK
+RSA + DH normal, podpisy i ACK obu stron: OK
+RSA + DH MITM, faktyczna podmiana odrzucona bez K (próba 1): OK
+Sprawdzam cele Prometheusa, serie i świeżość metryk (do 100 s).
+PASS monitoring: prywatny dostęp, cztery cele, metryki backendu i zasobów.
+PASS staging używa zweryfikowanego zestawu g20-candidate-20261203.
+EXIT=0
+HOST_SMOKE 2026-12-03: python3 deploy/smoke.py --url https://radh.test --staging-ip 192.168.56.20 --ca-file /home/lukasz/radh-staging-ca.crt
+HOST_SMOKE_EXIT 0
+HOST_SMOKE_RESULT allowlista proxy, RSA liczbowy/ASCII/UTF-8, klasyczny DH normal/MITM, autoryzacja, idempotencja, izolacja, diagnostyka, cleanup, uwierzytelniony DH normal/MITM: PASS.

@@ -1,5 +1,15 @@
 # Weryfikacja wdrożenia RADH
 
+## Odbiór Sprintu 7
+
+Wyniki dla wydania bazowego `67079d8` obejmują rzeczywisty staging dziewięciu
+usług, aktualizację i rollback oraz testy lokalne i CI. Wcześniejsze wyniki
+#119 i #139 zachowano poniżej jako historię poszczególnych prób.
+
+- [Release Gates G01–G25](../qa/final-release-gates.md)
+- [Definition of Done](../qa/final-definition-of-done.md)
+- [Dowody i artefakty Sprintu 7](../qa/evidence/sprint7/README.md)
+
 ## PR #139 po integracji rotacji i monitoringu
 
 Baza integracji `163d34f` zawiera PR #136, #137 i #138. Wyniki poniżej

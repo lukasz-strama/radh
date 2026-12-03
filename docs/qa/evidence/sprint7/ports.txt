@@ -1,0 +1,9 @@
+Starting Nmap 7.92 ( https://nmap.org ) at 2026-12-03 17:56 CET
+Nmap scan report for 192.168.56.20
+Host is up (0.00019s latency).
+Not shown: 65533 filtered tcp ports (no-response)
+PORT    STATE SERVICE
+80/tcp  open  http
+443/tcp open  https
+
+Nmap done: 1 IP address (1 host up) scanned in 125.73 seconds

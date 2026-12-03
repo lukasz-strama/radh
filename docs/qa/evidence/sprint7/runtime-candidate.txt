@@ -1,0 +1,3 @@
+PASS runtime z opentelemetry-api 1.45.2.
+Kandydat runtime CVE: {'HIGH': 92, 'CRITICAL': 2}
+Kandydat runtime sha256:20a4456df64490de7a7009a5ff93439faba516f85ab471b3f8e77e21b2ea8315

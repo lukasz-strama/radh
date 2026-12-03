@@ -203,11 +203,11 @@ Obsługiwane platformy obrazów to `linux/amd64` i `linux/arm64`.
 
 | Baza | Digest indeksu SHA-256 |
 | --- | --- |
-| Python 3.12.16 slim bookworm | `44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64` |
+| Python 3.12.16 slim trixie | `5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016` |
 | Node 22.23.5 bookworm slim | `be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb` |
-| Nginx 1.30.6 alpine3.24 | `901e593c95dc85f5a729f5765516321366ef4ac401821431d408897e95287d0a` |
-| Prometheus v3.5.0 | `63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996` |
-| Alertmanager v0.28.1 | `27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba` |
+| Nginx 1.30.8 alpine3.24 | `8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3` |
+| Prometheus v3.16.0 | `e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06` |
+| Alertmanager v0.35.1 | `4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36` |
 
 Wartości potwierdzono 2026-12-03 w Docker Hub przez odczyt indeksu z API
 rejestru, porównanie jego SHA-256 z `Docker-Content-Digest` i sprawdzenie

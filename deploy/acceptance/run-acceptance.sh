@@ -174,7 +174,7 @@ private_state() {
   done
 }
 rollback() {
-  local a=$1 b=$2 before sampled volume
+  local a=$1 b=$2 before sampled volume volume_name
   confirm 'Próba A → B → A odtworzy kontenery i zakończy aktywne sesje.'
   python3 - "$a" "$b" <<'PY'
 import sys
@@ -193,7 +193,8 @@ PY
   before=$(private_state)
   "${release[@]}" deploy "$a"
   save_verification "$a" "01-$a"
-  volume=$(docker volume inspect radh-staging_prometheus-data --format '{{.CreatedAt}} {{.Mountpoint}}')
+  volume_name=$(python3 -c 'from deploy.verify_runtime import PROMETHEUS_VOLUME; print("radh-staging_" + PROMETHEUS_VOLUME)')
+  volume=$(docker volume inspect "$volume_name" --format '{{.CreatedAt}} {{.Mountpoint}}')
   sampled=$(date +%s)
   "${probes[@]}" history "$a" --at "$sampled"
   "${release[@]}" deploy "$b"
@@ -203,7 +204,7 @@ PY
   save_verification "$a" "03-$a"
   "${probes[@]}" history "$a" --at "$sampled"
   [[ "$before" == "$(private_state)" ]] || die 'Zmieniono sekret, TLS albo firewall.'
-  [[ "$volume" == "$(docker volume inspect radh-staging_prometheus-data --format '{{.CreatedAt}} {{.Mountpoint}}')" ]] ||
+  [[ "$volume" == "$(docker volume inspect "$volume_name" --format '{{.CreatedAt}} {{.Mountpoint}}')" ]] ||
     die 'Zmieniono wolumen Prometheusa.'
   python3 - "$out/02-$b-runtime.json" "$out/03-$a-runtime.json" <<'PY'
 import sys

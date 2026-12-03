@@ -5,7 +5,7 @@ RUN npm ci
 COPY frontend/ ./
 RUN npm run lint && npm run build
 
-FROM nginx:1.30.6-alpine3.24@sha256:901e593c95dc85f5a729f5765516321366ef4ac401821431d408897e95287d0a AS runtime
+FROM nginx:1.30.8-alpine3.24@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3 AS runtime
 ARG RADH_VERSION=local
 ARG RADH_REVISION=unknown
 ARG RADH_CREATED=unknown

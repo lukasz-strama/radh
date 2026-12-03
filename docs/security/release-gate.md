@@ -1,8 +1,9 @@
 # Release gate — RADH Public Beta
 
-**Status na 2026-11-17: NO-GO dla publikacji publicznej.**
-Lokalny Compose v1 nie spełnia auth, izolacji ani TLS bety.
-Dokument jest mierzalnym planem odbioru, nie listą zabezpieczeń już wdrożonych.
+**Status na 2026-12-03: NO-GO — PUBLIC.** Lokalny staging działa pod zaufanym
+HTTPS i pozostaje środowiskiem odbiorowym. Bieżące wyniki techniczne, otwarte
+podpróby, decyzję stagingową i stan niezależnego review opisuje
+[macierz Sprintu 7](../qa/final-release-gates.md).
 Powiązania: #72/#73, [kontrakt](../architecture/multi-session.md),
 [ryzyka](threat-model.md), [wdrożenie](../architecture/deployment.md).
 
@@ -96,11 +97,11 @@ projektu: brak załączników/fetch URL, limity, escaping, moderacja i retencja.
   rejestrów z limitami, TTL/cleanup, idempotencji i klientów v2. Nie sama akceptacja
   dokumentu; żadna z tych podstawowych kontroli nie jest odroczona.
 - #71: testy izolacji, wyścigów, limitów i restartów. #73 nie przejmuje ich implementacji.
-- #74: zasady bety, zakres dostępności, prywatność/retencja i kanał poufny.
+- #74 i #130: zasady bety, zakres dostępności, prywatność/retencja i kanał poufny.
 - Osobne PBI operacyjne przed publikacją: domena/TLS/monitoring, secret provisioning,
   skan i digesty, uruchomienie na VPS, przyjęcie runbooka oraz rollback.
-  #123 dostarcza rotację bez przerywania usług i odwołanie G13, ale nadal
-  blokuje publikację do czasu odbioru wszystkich ról na stagingu i skanu sekretów.
+  #123 dostarcza rotację bez przerywania usług i odwołanie G13.
+  Macierz Sprintu 7 wskazuje wykonane próby trzech ról oraz stan skanu sekretów.
 - Odbiór G21/G22 na VPS i pełnego gate wymaga udziału operatora po gotowości
   implementacji. Przyszłe HA, trwałość i centralne dashboardy są poza pierwszą
   betą; podstawowy monitoring i alarmy G18 pozostają obowiązkowe.

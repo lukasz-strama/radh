@@ -373,9 +373,10 @@ def test_monitoring_runtime_enforces_networks_mounts_and_image(tmp_path, service
     host["LogConfig"] = {"Type": "journald", "Config": runtime.JOURNALD["options"]}
     container["Config"]["User"] = runtime.expected_user(service)
     if service == "prometheus":
-        model["volumes"] = {"prometheus-data": {"name": "radh-staging_prometheus-data"}}
+        volume_name = f"{PROJECT}_{runtime.PROMETHEUS_VOLUME}"
+        model["volumes"] = {runtime.PROMETHEUS_VOLUME: {"name": volume_name}}
         container["Mounts"].append({"Type": "volume", "Destination": "/prometheus", "RW": True,
-                                    "Name": "radh-staging_prometheus-data", "Driver": "local"})
+                                    "Name": volume_name, "Driver": "local"})
     def checks(expected):
         return runtime.inspect_service(container, service, "staging", model, PROJECT, tmp_path, expected)
     assert all(checks(DIGEST).values())

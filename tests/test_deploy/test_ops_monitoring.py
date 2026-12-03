@@ -37,6 +37,26 @@ def test_audit_rejects_canary_or_role_token_in_logs():
         audit_logs.audit(b"prefix forbidden suffix", [b"forbidden"])
 
 
+def test_staging_canary_pins_destination_and_requires_rejection(tmp_path, monkeypatch):
+    seen = []
+
+    class Client:
+        def __init__(self, url, ca_file, staging_ip):
+            seen.append((url, ca_file, staging_ip))
+
+        def request(self, method, path, **kwargs):
+            assert (method, path) == ("POST", "/api/v1/rsa/demo/keygen")
+            assert 422 in kwargs["expected"] and 200 not in kwargs["expected"]
+            assert kwargs["retry"] is False
+            raise audit_logs.SmokeError("Nie udało się potwierdzić TLS.")
+
+    monkeypatch.setattr(audit_logs, "Client", Client)
+    ca = tmp_path / "ca.crt"
+    with pytest.raises(audit_logs.AuditError, match="zaufane HTTPS"):
+        audit_logs.send_canary("https://radh.test", ca, ["test"] * 8, "192.168.56.20")
+    assert seen == [("https://radh.test", ca, "192.168.56.20")]
+
+
 def test_collector_reports_failed_tool_without_forwarding_stderr(tmp_path, monkeypatch):
     def fail(args, **_kwargs):
         raise subprocess.CalledProcessError(9, args, stderr="syntetyczna wartość poufna")

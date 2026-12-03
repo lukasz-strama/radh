@@ -1,0 +1,20 @@
+Czekam na zakończenie prób ze zmianami stanu usług.
+PASS pięć IP ma oddzielny budżet create. Trzecie żądania zwróciły 429 + Retry-After.
+START 20/15min: 20 użytkowników przez 900s po rozgrzewce
+Kohorta 20/15min #1: 20 ukończonych, 20 cudzych odczytów zwróciło 404.
+Kohorta 20/15min #2: 20 ukończonych, 20 cudzych odczytów zwróciło 404.
+Kohorta 20/15min #3: 20 ukończonych, 20 cudzych odczytów zwróciło 404.
+Kohorta 20/15min #4: 20 ukończonych, 20 cudzych odczytów zwróciło 404.
+Kohorta 20/15min #5: 20 ukończonych, 20 cudzych odczytów zwróciło 404.
+Kohorta 20/15min #6: 20 ukończonych, 20 cudzych odczytów zwróciło 404.
+Kohorta 20/15min #7: 20 ukończonych, 20 cudzych odczytów zwróciło 404.
+Kohorta 20/15min #8: 20 ukończonych, 20 cudzych odczytów zwróciło 404.
+Kohorta 20/15min #9: 20 ukończonych, 20 cudzych odczytów zwróciło 404.
+Kohorta 20/15min #10: 20 ukończonych, 20 cudzych odczytów zwróciło 404.
+START 32/5min: 32 użytkowników przez 300s po rozgrzewce
+Kohorta 32/5min #1: 32 ukończonych, 32 cudzych odczytów zwróciło 404.
+Kohorta 32/5min #2: 32 ukończonych, 32 cudzych odczytów zwróciło 404.
+Kohorta 32/5min #3: 32 ukończonych, 32 cudzych odczytów zwróciło 404.
+Kohorta 32/5min #4: 32 ukończonych, 32 cudzych odczytów zwróciło 404.
+20/15min HTTP {201: 200, 200: 3602, 404: 200, 204: 200} p95 ms 53.042
+32/5min HTTP {201: 128, 200: 1210, 404: 128, 204: 128} p95 ms 57.307

@@ -13,6 +13,11 @@ import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+if __package__:
+    from .smoke import Client, SmokeError
+else:
+    from smoke import Client, SmokeError
+
 
 SERVICES = (
     "web", "backend", "alice", "bob", "mallory", "prometheus",
@@ -61,13 +66,22 @@ def role_tokens(repository: Path) -> list[bytes]:
     return values
 
 
-def send_canary(url: str, ca_file: Path, markers: list[str]) -> None:
-    body = json.dumps({
+def send_canary(url: str, ca_file: Path, markers: list[str], staging_ip: str | None = None) -> None:
+    probe = {
         "p": markers[2], "q": markers[3], "public_exponent": markers[4],
         "alice_secret": markers[5], "bob_secret": markers[6], "K": markers[7],
-    }).encode("ascii")
+    }
+    if staging_ip is not None:
+        try:
+            Client(url, ca_file, staging_ip).request(
+                "POST", "/api/v1/rsa/demo/keygen", body=probe, token=markers[0],
+                key=markers[1], expected=tuple(range(400, 500)), retry=False,
+            )
+        except SmokeError:
+            raise AuditError("Canary nie uzyskał oczekiwanego odrzucenia przez zaufane HTTPS.") from None
+        return
     request = Request(
-        url.rstrip("/") + "/api/v1/rsa/demo/keygen", data=body, method="POST",
+        url.rstrip("/") + "/api/v1/rsa/demo/keygen", data=json.dumps(probe).encode("ascii"), method="POST",
         headers={
             "Authorization": "Bearer " + markers[0],
             "Idempotency-Key": markers[1],
@@ -77,7 +91,7 @@ def send_canary(url: str, ca_file: Path, markers: list[str]) -> None:
     context = ssl.create_default_context(cafile=str(ca_file))
     try:
         with urlopen(request, context=context, timeout=5):
-            pass
+            raise AuditError("Canary danych wrażliwych nie został kontrolowanie odrzucony.")
     except HTTPError as error:
         if not 400 <= error.code <= 499:
             raise AuditError("Canary danych wrażliwych nie został kontrolowanie odrzucony.") from None
@@ -111,6 +125,7 @@ def main() -> int:
     parser.add_argument("--repository", type=Path, required=True)
     parser.add_argument("--url", default="https://radh.test")
     parser.add_argument("--ca-file", type=Path, required=True)
+    parser.add_argument("--staging-ip", help="Prywatny IPv4 stagingu, z weryfikacją CA i nazwy radh.test.")
     parser.add_argument("--wait-seconds", type=int, default=35)
     args = parser.parse_args()
     if not 1 <= args.wait_seconds <= 60:
@@ -125,7 +140,7 @@ def main() -> int:
     ]
     try:
         forbidden = [value.encode("ascii") for value in markers] + role_tokens(repository)
-        send_canary(args.url, args.ca_file, markers)
+        send_canary(args.url, args.ca_file, markers, args.staging_ip)
         trigger_5xx(command, repository)
         time.sleep(args.wait_seconds)
         logs = run(

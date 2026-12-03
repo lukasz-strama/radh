@@ -1,0 +1,54 @@
+2026-12-03T16:58:36Z
+Connecting to 192.168.56.20
+CONNECTION ESTABLISHED
+Protocol version: TLSv1.2
+Ciphersuite: ECDHE-RSA-AES256-GCM-SHA384
+Peer certificate: CN=radh.test
+Hash used: SHA256
+Signature type: rsa_pss_rsae_sha256
+Verification: OK
+Verified peername: radh.test
+Supported Elliptic Curve Point Formats: uncompressed:ansiX962_compressed_prime:ansiX962_compressed_char2
+Peer Temp Key: X25519, 253 bits
+DONE
+Connecting to 192.168.56.20
+CONNECTION ESTABLISHED
+Protocol version: TLSv1.3
+Ciphersuite: TLS_AES_256_GCM_SHA384
+Peer certificate: CN=radh.test
+Hash used: SHA256
+Signature type: rsa_pss_rsae_sha256
+Verification: OK
+Verified peername: radh.test
+Negotiated TLS1.3 group: X25519MLKEM768
+DONE
+Connecting to 192.168.56.20
+00535D92EA7F0000:error:0A00042E:SSL routines:ssl3_read_bytes:tlsv1 alert protocol version:ssl/record/rec_layer_s3.c:918:SSL alert number 70
+Connecting to 192.168.56.20
+0083DF85D07F0000:error:0A00042E:SSL routines:ssl3_read_bytes:tlsv1 alert protocol version:ssl/record/rec_layer_s3.c:918:SSL alert number 70
+Connecting to 192.168.56.20
+depth=0 CN=radh.test
+verify error:num=62:hostname mismatch
+00134518387F0000:error:0A000086:SSL routines:tls_post_process_server_certificate:certificate verify failed:ssl/statem/statem_clnt.c:2124:
+HTTP/1.1 308 Permanent Redirect
+Server: nginx
+Date: Thu, 03 Dec 2026 16:58:36 GMT
+Content-Type: text/html
+Content-Length: 164
+Connection: keep-alive
+Location: https://radh.test/
+X-Content-Type-Options: nosniff
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
+Cache-Control: no-store
+
+HTTP/1.1 200 OK
+Server: nginx
+Date: Thu, 03 Dec 2026 16:58:36 GMT
+Content-Type: text/plain
+Content-Length: 3
+Connection: keep-alive
+X-Content-Type-Options: nosniff
+Referrer-Policy: no-referrer
+Strict-Transport-Security: max-age=300
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'

@@ -1,0 +1,9 @@
+Test project /tmp/radh-final-67079d8/sanitized
+    Start 1: radh_crypto_core_tests
+1/2 Test #1: radh_crypto_core_tests ...........   Passed    0.02 sec
+    Start 2: radh_rsa_keygen_tests
+2/2 Test #2: radh_rsa_keygen_tests ............   Passed    0.01 sec
+
+100% tests passed, 0 tests failed out of 2
+
+Total Test time (real) =   0.03 sec

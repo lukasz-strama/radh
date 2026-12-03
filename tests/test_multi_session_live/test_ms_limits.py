@@ -144,6 +144,25 @@ def test_running_capacity_and_fair_continuation(make_stack):
     assert stack.get(b)["status"] == "running"
 
 
+def test_default_global_and_running_capacities(make_stack):
+    """G08: sprawdź dokładne progi 128/32 w osobnym koordynatorze."""
+    stack = make_stack(nodes=False, env={
+        "MAX_SESSIONS_PER_IP": 128, "CREATE_RATE_BURST": 160,
+    })
+    sessions = [stack.create() for _ in range(128)]
+    assert code(stack.create_raw(BODY)) == (503, "SESSION_CAPACITY")
+    for role in ("alice", "bob"):
+        stack.node(role).register()
+    for owned in sessions[:32]:
+        assert stack.start(owned)["status"] == "running"
+    overflow = sessions[32]
+    response = stack.http.post(overflow.path + "/start", headers=overflow.auth)
+    assert code(response) == (503, "RUNNING_CAPACITY")
+    assert response.headers["retry-after"] == "5"
+    assert stack.get(overflow)["status"] == "created"
+    assert all(stack.get(owned)["status"] == "running" for owned in sessions[:32])
+
+
 def test_public_read_rate_limit_per_token(make_stack):
     """120 odczytów/min/token: 121. odczyt → 429 z Retry-After, inny token działa."""
     stack = make_stack(nodes=False)
