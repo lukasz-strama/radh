@@ -24,3 +24,4 @@ frontend/dist/**
 **/secrets/**
 
 .local/secrets/**
+.local/tls/**

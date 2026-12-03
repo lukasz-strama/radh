@@ -1,13 +1,22 @@
-"""Ręczny smoke prawdziwego Compose v2 na loopback; nie zastępuje QA #71."""
+"""Smoke Compose v2 na loopback lub w lokalnym stagingu z własnym CA."""
 import argparse
+import http.client
+import ipaddress
 import json
 import re
 import secrets
+import socket
+import ssl
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener
+
+STAGING_NETWORKS = tuple(ipaddress.IPv4Network(cidr) for cidr in (
+    '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16',
+))
 
 
 class SmokeError(Exception):
@@ -24,13 +33,58 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+class StagingConnection(http.client.HTTPSConnection):
+    def __init__(self, host: str, *, staging_ip: str, context: ssl.SSLContext, **kwargs):
+        super().__init__(host, context=context, **kwargs)
+        self.staging_ip = staging_ip
+        self.tls_context = context
+
+    def connect(self) -> None:
+        # Adres jest jawnie przypięty. SNI i walidacja certyfikatu nadal używają radh.test.
+        sock = socket.create_connection((self.staging_ip, self.port), self.timeout)
+        try:
+            self.sock = self.tls_context.wrap_socket(sock, server_hostname=self.host)
+        except BaseException:
+            sock.close()
+            raise
+
+
+class StagingHTTPSHandler(HTTPSHandler):
+    def __init__(self, staging_ip: str, context: ssl.SSLContext):
+        super().__init__(context=context)
+        self.staging_ip = staging_ip
+        self.tls_context = context
+
+    def https_open(self, request):
+        def connect(host, **kwargs):
+            return StagingConnection(host, staging_ip=self.staging_ip,
+                                     context=self.tls_context, **kwargs)
+        return self.do_open(connect, request)
+
+
 class Client:
-    def __init__(self, url: str):
+    def __init__(self, url: str, ca_file: Path | None = None, staging_ip: str | None = None):
         parsed = urlsplit(url)
-        if (parsed.scheme != 'http' or parsed.hostname not in ('127.0.0.1', 'localhost', '::1')
-                or parsed.username or parsed.password or parsed.path not in ('', '/')
+        if (parsed.username or parsed.password or parsed.path not in ('', '/')
                 or parsed.query or parsed.fragment):
-            raise SmokeError('Wymagany lokalny URL HTTP bez ścieżki i poświadczeń.')
+            raise SmokeError('Wymagany lokalny URL bez ścieżki i poświadczeń.')
+        self.staging_ip = None
+        self.tls_context = None
+        if parsed.scheme == 'https' and parsed.netloc == 'radh.test':
+            check(ca_file is not None and staging_ip is not None, 'Wymagane --ca-file i --staging-ip.')
+            try:
+                address = ipaddress.IPv4Address(staging_ip)
+                check(any(address in network for network in STAGING_NETWORKS),
+                      'IPv4 stagingu musi należeć do prywatnej sieci RFC1918.')
+                self.tls_context = ssl.create_default_context(cafile=str(ca_file))
+            except ValueError:
+                raise SmokeError('Niepoprawny IPv4 stagingu.') from None
+            except OSError:
+                raise SmokeError('Nie można odczytać zaufanego CA.') from None
+            self.staging_ip = str(address)
+        elif (parsed.scheme != 'http' or parsed.hostname not in ('127.0.0.1', 'localhost', '::1')
+              or ca_file is not None or staging_ip is not None):
+            raise SmokeError('Użyj HTTP loopback lub https://radh.test z lokalnym CA.')
         self.base = url.rstrip('/')
 
     def request(self, method: str, path: str, *, body=None, token=None, key=None,
@@ -45,7 +99,10 @@ class Client:
         payload = None if body is None else json.dumps(body).encode()
         deadline = time.monotonic() + 45
         # Osobny opener na wywołanie: także przy równoległych startach.
-        opener = build_opener(ProxyHandler({}), NoRedirect())
+        handlers = [ProxyHandler({}), NoRedirect()]
+        if self.tls_context is not None:
+            handlers.append(StagingHTTPSHandler(self.staging_ip, self.tls_context))
+        opener = build_opener(*handlers)
         while True:
             request = Request(self.base + path, data=payload, headers=headers, method=method)
             try:
@@ -53,6 +110,9 @@ class Client:
             except HTTPError as error:
                 response = error
             except (URLError, OSError, TimeoutError) as error:
+                if isinstance(error, ssl.SSLCertVerificationError) or isinstance(
+                        getattr(error, 'reason', None), ssl.SSLCertVerificationError):
+                    raise SmokeError('Certyfikat lub hostname stagingu nie przeszedł weryfikacji.') from None
                 if isinstance(error, PermissionError) or isinstance(getattr(error, 'reason', None), PermissionError):
                     raise SmokeError('Środowisko blokuje otwieranie socketów.') from None
                 # Stałe klucze/id sesji zachowują idempotencję także przy utracie odpowiedzi.
@@ -85,9 +145,11 @@ class Client:
 def main() -> None:
     parser = argparse.ArgumentParser(description='Lokalny smoke Compose DH v2 i RSA.')
     parser.add_argument('--url', default='http://127.0.0.1:8080')
+    parser.add_argument('--ca-file', type=Path, help='Zaufany publiczny certyfikat lokalnego CA.')
+    parser.add_argument('--staging-ip', help='Prywatny IPv4 VM stagingowej.')
     parser.add_argument('--diagnostics', action='store_true')
     args = parser.parse_args()
-    client = Client(args.url)
+    client = Client(args.url, args.ca_file, args.staging_ip)
     root = '/api/v2/dh/sessions'
     probe = root + '/' + 'a' * 32
     for method, path, status in [

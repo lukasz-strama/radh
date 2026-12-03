@@ -119,6 +119,6 @@ def test_dh_without_new_cryptocore_symbol_returns_controlled_503(client):
 
 
 def test_nginx_allowlist_contains_only_exact_parameter_routes():
-    config = open("deploy/nginx.conf", encoding="utf-8").read()
+    config = open("deploy/nginx-app.conf", encoding="utf-8").read()
     assert "^/api/v1/(rsa|dh)/demo/parameters$" in config
     assert "limit_req zone=api burst=2 nodelay;" in config

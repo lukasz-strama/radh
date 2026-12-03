@@ -1,4 +1,39 @@
-# Weryfikacja integracji Compose v2 — #87
+# Weryfikacja wdrożenia RADH
+
+## Staging HTTPS — #119
+
+Próby wykonano 2026-12-01. Testy lokalne uruchomiono na Fedora 44
+(x86_64) z Compose 5.6.0 i OpenSSL 3.5.9. Staging uruchomiono na VM
+Fedora Server 45 i sprawdzono z fizycznej Fedory 44 w prywatnej sieci
+libvirt. Obrazy zbudowano z `c80ec8302389ee7ecae6ac7a26b62ae56c54a50f`.
+Certyfikat odnowiono poprawionym skryptem `deploy/staging_tls.py` o SHA-256
+`61f3d439bc7fd141b67ea2058a8c7e965d2d34ae0190e441f332814dd22a00ef`.
+Publiczna beta pozostaje NO-GO.
+
+| Próba | Wynik |
+| --- | --- |
+| Model JSON Compose lokalnego, LAN i stagingu | PASS. Staging publikuje wyłącznie TCP 80/443 na wskazanym IPv4. Pięć usług ma sondy, a backend i węzły nie publikują portów. |
+| Allowlista, nadpisanie XFF i schemat z proxy | PASS porównania konfiguracji po wydzieleniu wspólnego pliku tras. |
+| OpenSSL i pytest dla TLS | PASS, 18 testów z regresją allowlisty. Rzeczywisty łańcuch i SAN, ścisły handshake Python, odrzucenie obcej nazwy, zachowanie CA przy odnowieniu i próg 14 dni. |
+| Build obrazów, `nginx -t`, start i healthchecki na VM | PASS. `web`, `backend`, Alice, Bob i Mallory osiągnęli `healthy`. |
+| Porty z niezależnego klienta (G11) | PASS dla klienta w sieci stagingowej. Skan TCP 1–65535 wykazał wyłącznie otwarte 80 i 443, pozostałe 65 533 porty były filtrowane. `/internal`, `/internal/health/ready`, `/metrics` i `/openapi.json` zwróciły 403. SSH był wyłączony w konfiguracji próby. |
+| Zaufany HTTPS i redirect (G12) | PASS. HTTP zwrócił 308 z `Location: https://radh.test/`, HTTPS zwrócił 200 z podanym CA. Serwer przyjął TLS 1.2/1.3, odrzucił TLS 1.0/1.1 alertem `protocol version` i odrzucił nazwę `inna.test` przy weryfikacji klienta. |
+| Odnowienie działającego endpointu (G12) | PASS. Numer seryjny zmienił się z `65F536E523C8618CA515AF34949E4C04` na `1811943FEED84888C5431C48626D70A5`. Po przeładowaniu ścisły klient Python potwierdził nowy certyfikat w TLS 1.2/1.3 z tym samym CA. |
+| Smoke z fizycznego klienta przez HTTPS | PASS. Allowlista, RSA/keygen, classic normal i MITM, obserwowane dwa stany `running`, autoryzacja, idempotencja, izolacja, diagnostyka i cleanup. |
+| HSTS na działającym stagingu (G12) | PASS. Po włączeniu i przeładowaniu Nginx odpowiedzi HTTPS 200 dla `/healthz` i 403 dla `/internal` zawierały `Strict-Transport-Security: max-age=300`. Odpowiedź HTTP 308 zachowała przekierowanie i pomijała HSTS. |
+| Trzy laboratoria w przeglądarce | PASS według próby operatora na Firefox. RSA z odszyfrowaniem tekstu, klasyczny DH w Normal i MITM oraz RSA + DH w Normal z dwiema pozytywnymi weryfikacjami. |
+
+Pierwszy smoke zatrzymała ścisła weryfikacja Python z błędem
+`Missing Authority Key Identifier`. Po jawnym dodaniu AKI i SKI oraz
+odnowieniu certyfikatu smoke przeszedł na działającym stagingu.
+Odbiór QA #127/#128 i przyszły odbiór publicznej infrastruktury wymagają
+oddzielnych wyników.
+Pełny pytest w środowisku autora został przerwany po błędach otwierania
+gniazd TCP i zatrzymaniu przy inicjalizacji `TestClient`. Próby
+operatorskie na VM są uzupełnieniem testów jednostkowych i komponentowych.
+[Polecenia i oczekiwane wyniki](staging.md#weryfikacja-z-niezależnego-klienta)
+
+## Integracja Compose v2 — #87
 
 Data: 2026-11-19. Gałąź chore/87-compose-multi-session, baza
 origin/feat/70-multi-session-ui = 5ca0454 (z #82, #85 i #86).

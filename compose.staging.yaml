@@ -1,0 +1,27 @@
+name: radh-staging
+
+services:
+  backend:
+    environment:
+      RADH_ALLOWED_ORIGINS: https://radh.test
+  web:
+    build:
+      target: staging
+    # Zastąp mapowanie bazowe. Publikuj tylko na IPv4 kontrolowanej sieci VM.
+    ports: !override
+      - target: 8080
+        published: "80"
+        host_ip: ${RADH_STAGING_IP:?Ustaw prywatny IPv4 interfejsu stagingowego VM}
+        protocol: tcp
+      - target: 8443
+        published: "443"
+        host_ip: ${RADH_STAGING_IP:?Ustaw prywatny IPv4 interfejsu stagingowego VM}
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: ./.local/tls/server
+        target: /etc/nginx/radh-tls
+        read_only: true
+        bind: {create_host_path: false}
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8081/healthz"]
