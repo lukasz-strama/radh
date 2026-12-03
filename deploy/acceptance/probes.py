@@ -1,6 +1,7 @@
 """Próby operatorskie rotacji i monitoringu na prywatnym stagingu."""
 
 import argparse
+from datetime import datetime
 import json
 import os
 from pathlib import Path
@@ -106,16 +107,21 @@ def check_journal():
 
 def receiver_event(compose, since, name, status, role=None):
     raw = audit_logs.run(compose.prefix + [
-        "logs", "--since", since, "--no-color", "--no-log-prefix", "alert-receiver",
+        "logs", "--since", since, "--timestamps", "--no-color", "--no-log-prefix", "alert-receiver",
     ], ROOT, capture=True)
     for line in raw.splitlines():
         try:
-            event = json.loads(line).get("radh_alert", {})
+            stamp, body = line.split(maxsplit=1)
+            received = datetime.fromisoformat(stamp.decode("ascii"))
+            event = json.loads(body).get("radh_alert", {})
         except (ValueError, AttributeError):
             continue
         if event.get("alertname") == name and event.get("status") == status and (
             role is None or event.get("role") == role
         ):
+            elapsed = (received - datetime.fromisoformat(since)).total_seconds()
+            print(f"PASS odbiornik: {name} {status} {received.isoformat()}, {elapsed:.1f} s od próby.",
+                  flush=True)
             return True
     return False
 
@@ -140,21 +146,23 @@ def monitoring(compose, address, *, faults):
         wait_for(lambda: receiver_event(compose, since, "RadhRoleUnavailable", "firing", "alice"),
                  "alarm Alice firing", 130)
     finally:
+        since = release.timestamp()
         compose.run("start", "alice")
     wait_for(lambda: receiver_event(compose, since, "RadhRoleUnavailable", "resolved", "alice"),
              "alarm Alice resolved", 130)
     print("PASS Alice firing i resolved w lokalnym odbiorniku.")
 
+    def errors_5xx():
+        return query(compose, 'radh_http_requests_total{status="5xx"}')
+
+    # Reguła increase potrzebuje wcześniejszej próbki licznika. Nowy backend
+    # wystawia tę serię dopiero po pierwszej odpowiedzi z klasy 5xx.
+    if not errors_5xx():
+        audit_logs.trigger_5xx(compose.prefix, ROOT)
+        wait_for(errors_5xx, "pierwsza próbka 5xx", 45)
     since = release.timestamp()
-    env = os.environ | {"NO_PROXY": "radh.test", "no_proxy": "radh.test"}
-    # Istniejący canary korzysta z lokalnej nazwy i magazynu wskazanego przez CA.
-    hosts = command(["getent", "ahostsv4", "radh.test"], label="Rozwiązanie nazwy stagingu")
-    release.require({line.split()[0] for line in hosts.splitlines()} == {address},
-                    "radh.test musi wskazywać wyłącznie adres VM.")
     command([sys.executable, "-m", "deploy.audit_logs", "--repository", str(ROOT),
-             "--ca-file", str(CA)], env=env, label="Canary G19", show=True)
-    wait_for(lambda: query(compose, 'radh_http_requests_total{status="5xx"}'), "pierwsza próbka 5xx", 45)
-    audit_logs.trigger_5xx(compose.prefix, ROOT)
+             "--ca-file", str(CA), "--staging-ip", address], label="Canary G19", show=True)
     wait_for(lambda: receiver_event(compose, since, "RadhHttp5xx", "firing"),
              "alarm 5xx", 100)
     print("PASS kontrolowany 5xx i próba bezpiecznego logowania.")

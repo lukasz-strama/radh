@@ -1,0 +1,8 @@
+PASS odbiornik: RadhRoleUnavailable firing 2026-12-03T17:31:28.736511+00:00, 54.7 s od próby.
+PASS odbiornik: RadhRoleUnavailable resolved 2026-12-03T17:31:58.731468+00:00, 28.7 s od próby.
+Canary zakończony: wartości poufne nie wystąpiły w logach; 5xx wygenerowano.
+PASS odbiornik: RadhHttp5xx firing 2026-12-03T17:32:43.729080+00:00, 25.7 s od próby.
+PASS kontrolowany 5xx i próba bezpiecznego logowania.
+PASS odbiornik: RadhTlsExpiresSoon firing 2026-12-03T17:33:14.437170+00:00, 20.4 s od próby.
+PASS alarm TLS poniżej 14 dni. Ręcznie potwierdź odebranie alarmów i podpisz raport QA.
+Wynik ponowienia monitoringu: 0

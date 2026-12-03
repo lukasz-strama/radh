@@ -1,0 +1,39 @@
+{
+  "npm": {
+    "vulnerabilities": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 0,
+      "critical": 0,
+      "total": 0
+    },
+    "dependencies": {
+      "prod": 4,
+      "dev": 131,
+      "optional": 46,
+      "peer": 0,
+      "peerOptional": 0,
+      "total": 134
+    }
+  },
+  "pip-audit": {
+    "tool_version": "2.10.1",
+    "dependencies": 14,
+    "findings": [
+      {
+        "package": "opentelemetry-api",
+        "version": "1.45.1",
+        "advisory": "CVE-2026-126360",
+        "fix_versions": [
+          "1.45.2"
+        ]
+      }
+    ]
+  },
+  "pip-audit-candidate": {
+    "tool_version": "2.10.1",
+    "dependencies": 14,
+    "findings": []
+  }
+}

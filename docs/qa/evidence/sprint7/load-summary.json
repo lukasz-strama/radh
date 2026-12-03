@@ -1,0 +1,38 @@
+{
+  "20/15min": {
+    "seconds_recorded": 931.253,
+    "status_counts": {
+      "200": 3602,
+      "201": 200,
+      "204": 200,
+      "404": 200
+    },
+    "p95_success_ms": 53.042,
+    "memory_samples": 1851,
+    "memory_sample_errors": 0,
+    "peak_backend_rss_mib": 56.629,
+    "peak_vm_used_mib": 1096.352,
+    "peak_created_plus_running": 20,
+    "peak_running": 20,
+    "peak_owned": 20,
+    "last_backend_rss_mib": 56.613
+  },
+  "32/5min": {
+    "seconds_recorded": 362.482,
+    "status_counts": {
+      "200": 1210,
+      "201": 128,
+      "204": 128,
+      "404": 128
+    },
+    "p95_success_ms": 57.307,
+    "memory_samples": 362,
+    "memory_sample_errors": 0,
+    "peak_backend_rss_mib": 57.074,
+    "peak_vm_used_mib": 1086.598,
+    "peak_created_plus_running": 32,
+    "peak_running": 32,
+    "peak_owned": 32,
+    "last_backend_rss_mib": 57.074
+  }
+}

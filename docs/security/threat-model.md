@@ -103,6 +103,13 @@ nie jest dowodem, że runtime hardening działa na VPS.
 
 ## Co blokuje publiczne wdrożenie
 
+Próby Sprintu 7 zweryfikowały m.in. hardening dziewięciu usług, izolację
+publicznych portów stagingu i rollback pełnego zestawu. Skan obrazów
+wykazał nierozpatrzone HIGH/CRITICAL, a prywatne zgłaszanie podatności na
+GitHubie pozostaje wyłączone. Ryzyka łańcucha dostaw oraz przyjmowania
+zgłoszeń nadal blokują publiczną publikację.
+[Wyniki odbioru](../qa/final-release-gates.md)
+
 S01–S03, T01–T02/T04–T05, R01, I01–I06, D01–D05 i E01–E06 wymagają dowodów
 z release gate lub udokumentowanej redukcji ryzyka. Żadna akceptacja nie może
 zastąpić podstawowej izolacji/Owner auth/node auth/TLS. T03 i R02 pozostają

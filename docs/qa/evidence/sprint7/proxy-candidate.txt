@@ -1,0 +1,5 @@
+nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+nginx: configuration file /etc/nginx/nginx.conf test is successful
+Kandydat Nginx sha256:c887f40e192e110c033938f2bd27b1af55219c15a9f1eb357d4995ad0107f93a
+Kandydat Nginx CVE: {'HIGH': 13}
+PASS G05: 100 retry przez rzeczywisty Nginx w 6.906 s, jedno ID i token, jedno session_created, konflikt 409.

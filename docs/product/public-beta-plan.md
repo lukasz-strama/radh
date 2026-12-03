@@ -2,6 +2,11 @@
 
 Projekt dokumentu do issue lukasz-strama/radh#74 (parent: PBI-018). Wersja robocza do przeglądu zespołu. Ceny i regulaminy zewnętrzne należy zweryfikować przed zatwierdzeniem.
 
+W Sprincie 7 działa wyłącznie lokalny staging z zaufanym HTTPS. Publiczne
+udostępnienie, zakup hostingu i domeny pozostają odroczone. Zasady poniżej
+dotyczą przyszłej bety. Zatwierdzenie zasad i obsady kanału zgłoszeń pozostaje
+w [#130](https://github.com/lukasz-strama/radh/issues/130).
+
 ## 1. Cel i założenia
 
 Celem publicznej bety RADH jest udostępnienie działającej wersji aplikacji szerszej grupie odbiorców, aby zebrać opinie o jej użyteczności i sprawdzić, czy wyświetla się i działa poprawnie na różnych urządzeniach i w różnych przeglądarkach. Dokument określa wymagania biznesowe i organizacyjne tej wersji.

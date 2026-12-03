@@ -15,14 +15,14 @@ ROLES = ("alice", "bob", "mallory")
 SERVICES = ("web", "backend", *ROLES)
 MONITORING = ("prometheus", "alertmanager", "ops-metrics", "alert-receiver")
 MONITORING_IMAGES = {
-    "prometheus": "prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996",
-    "alertmanager": "prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba",
+    "prometheus": "prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06",
+    "alertmanager": "prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36",
 }
 MONITORING_CONFIG = {
     "prometheus": ("prometheus.yml", "alerts.yml", "alerts.test.yml"),
     "alertmanager": ("alertmanager.yml",),
 }
-PROMETHEUS_VOLUME = "prometheus-data"
+PROMETHEUS_VOLUME = "prometheus-data-v316"
 VOLUME_COMPATIBILITY = "io.radh.prometheus.compatibility"
 JOURNALD = {"driver": "journald", "options": {"tag": "radh-staging/{{.Name}}"}}
 VARIANTS = ("local", "lan", "staging")

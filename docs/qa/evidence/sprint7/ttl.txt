@@ -1,0 +1,7 @@
+Stany po zakończeniu smoke i obciążenia: {'created': 0, 'running': 0, 'completed': 0, 'failed': 0, 'cancelled': 0, 'expired': 0} RSS KiB 56296
+PASS proxy odrzuciło body >4096 bajtów kodem 413.
+PASS 9. żywa sesja jednego IP odrzucona. HTTP 429, Retry-After 120.
+PASS TTL: zero created/running, wygasłe rekordy bez K, RSS KiB 56352
+Stany końcowe: {'created': 0, 'running': 0, 'completed': 0, 'failed': 0, 'cancelled': 0, 'expired': 0} RSS KiB 56352
+PASS monitoring: prywatny dostęp, cztery cele, metryki backendu i zasobów.
+PASS staging używa zweryfikowanego zestawu final-67079d8-a.

@@ -1,0 +1,4 @@
+PASS Firefox z lokalnym CA, 3 laboratoria i widoczny baner G25
+PASS UI utworzyło sesję przed zmianą epoki
+PASS UI po restarcie: Utracono stan sesji: Serwer uruchomił się ponownie. Rozpocznij nową sesję.
+PASS UI utworzyło nową sesję po zmianie epoki i posprzątało przez Reset

@@ -1,0 +1,3 @@
+1000 create/delete: 4.3 s, wzrost RSS 432 KiB
+.
+1 passed in 5.98s

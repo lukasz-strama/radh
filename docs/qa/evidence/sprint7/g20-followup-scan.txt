@@ -1,0 +1,33 @@
+Checking /etc/prometheus/prometheus.yml
+  SUCCESS: 1 rule files found
+ SUCCESS: /etc/prometheus/prometheus.yml is valid prometheus config file syntax
+
+Checking /etc/prometheus/alerts.yml
+  SUCCESS: 12 rules found
+
+Processing test file: /etc/prometheus/alerts.test.yml
+  SUCCESS
+
+Checking '/qa/alertmanager.yml'  SUCCESS
+Found:
+ - global config
+ - route
+ - 1 inhibit rules
+ - 1 receivers
+ - 0 templates
+
+PASS CryptoCore ABI, runtime Trixie
+prometheus sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+alertmanager sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+runtime sha256:0d9c2191041fddbf071ef8ddb609d5af9eff769d38025ec003cfa4a6e2563f12
+web sha256:c887f40e192e110c033938f2bd27b1af55219c15a9f1eb357d4995ad0107f93a
+DATABASE {"Version":2,"NextUpdate":"2026-12-04T13:06:23.121645441Z","UpdatedAt":"2026-12-03T13:06:23.121645681Z","DownloadedAt":"2026-12-03T17:51:59.656992688Z"}
+prometheus {'HIGH': 2} {'golang.org/x/net': 2}
+critical []
+alertmanager {'HIGH': 2} {'golang.org/x/net': 2}
+critical []
+runtime {'HIGH': 54} {'bsdutils': 4, 'libacl1': 1, 'libblkid1': 4, 'liblastlog2-2': 4, 'libmount1': 4, 'libncursesw6': 1, 'libsmartcols1': 4, 'libsqlite3-0': 3, 'libssl3t64': 2, 'libsystemd0': 1, 'libtinfo6': 1, 'libudev1': 1, 'libuuid1': 4, 'libzstd1': 1, 'login': 4, 'mount': 4, 'ncurses-base': 1, 'ncurses-bin': 1, 'openssl': 2, 'openssl-provider-legacy': 2, 'perl-base': 1, 'util-linux': 4}
+critical []
+web {'HIGH': 13} {'busybox': 1, 'busybox-binsh': 1, 'libcrypto3': 2, 'libssl3': 2, 'libxml2': 6, 'ssl_client': 1}
+critical []
+DONE

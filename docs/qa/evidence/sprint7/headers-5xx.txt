@@ -1,0 +1,11 @@
+HTTP/1.1 504 Gateway Time-out
+Server: nginx
+Date: Thu, 03 Dec 2026 17:34:13 GMT
+Content-Type: text/html
+Content-Length: 160
+Connection: keep-alive
+Cache-Control: no-store
+X-Content-Type-Options: nosniff
+Referrer-Policy: no-referrer
+Strict-Transport-Security: max-age=300
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'

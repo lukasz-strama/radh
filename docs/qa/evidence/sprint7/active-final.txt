@@ -1,0 +1,4 @@
+PASS testowe adresy i sieć proxy posprzątane.
+Końcowe alerty kontrolowane: []
+PASS żadna kontrolowana awaria nie jest aktywna.
+notAfter=Mar  1 20:04:12 2027 GMT

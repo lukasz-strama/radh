@@ -1,0 +1,1 @@
+PASS G14/G25 Firefox: brak cookies, ostrzeżenie we wszystkich tabach, retencja 7 dni i reguły ulotnych sesji.

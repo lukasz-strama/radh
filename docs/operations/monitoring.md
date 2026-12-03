@@ -102,9 +102,12 @@ ról. Użyj publicznego certyfikatu CA skopiowanego zgodnie z instrukcją stagin
 
 ```sh
 sudo python3 deploy/audit_logs.py --repository /opt/radh \
-  --ca-file /tmp/radh-staging-ca.crt
+  --ca-file /tmp/radh-staging-ca.crt --staging-ip "$STAGING_IP"
 ops logs --since 2m alert-receiver | grep RadhHttp5xx
 ```
+
+`STAGING_IP` to prywatny adres VM. Canary łączy się z podanym adresem,
+sprawdza nazwę `radh.test` i weryfikuje zaufanie do wskazanego CA.
 
 Brak `RadhHttp5xx` w odbiorniku, wyciek wykryty przez skrypt albo brak
 `resolved` po powrocie usługi oznacza niezaliczony odbiór. Zapisz czas, SHA,
@@ -152,5 +155,13 @@ awaria całego hosta wymaga zewnętrznego nadzoru operatora i pozostaje ogranicz
 Nie deklarować publicznego GO bez wypełnionego pakietu QA i release gate.
 
 ## Odbiór razem z wydaniem
+
+Kandydat z Prometheusem 3.16 używa wolumenu `prometheus-data-v316`. Przy pierwszym
+wdrożeniu nowa instancja zacznie zbierać metryki do własnego TSDB. Dotychczasowy
+`prometheus-data` zachowuje historię i pozostaje powiązany z poprzednim zestawem.
+Przy odtwarzaniu poprzedniego zestawu użyj zgodnego checkoutu i jego manifestu,
+żeby wrócić do poprzedniego wolumenu. Kontrole zgodności nadal wymagają etykiety
+obrazu zgodnej z zestawem. Migracja danych pomiędzy wolumenami wymaga osobnego
+odbioru.
 
 [Skrypty operatorskie](../../deploy/acceptance/README.md) automatyzują przygotowanie hosta, wdrożenie, cele Prometheusa i kontrolowane alarmy. Prometheus korzysta z sieci `monitoring` i `services`, żeby odczytać prywatne metryki backendu.

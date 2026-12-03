@@ -1,0 +1,15 @@
+2026-12-03, GitHub REST API, repozytorium lukasz-strama/radh
+GET /repos/lukasz-strama/radh/private-vulnerability-reporting
+HTTP 200
+{"enabled":false}
+
+Wynik G24: FAIL. Brak potwierdzonego alternatywnego kanału i właściciela z #130.
+Próbnego zgłoszenia nie wykonano.
+
+Ponowna kontrola: publiczny GET nadal zwraca {"enabled":false}.
+Próba uwierzytelnionego odczytu uprawnień repozytorium i ustawienia zwróciła HTTP 401.
+Włączenie wymaga działającego uprawnienia administracyjnego.
+
+Przed publikacją PR operator zgłosił, że kanał został otwarty.
+Ponowny GET ustawienia dla lukasz-strama/radh nadal zwrócił enabled:false.
+Dostępności poufnego kanału i potwierdzonego odbioru nie udało się potwierdzić.
