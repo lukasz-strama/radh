@@ -21,7 +21,7 @@
 | G17 | CryptoCore i ABI, ASan/UBSan, pełna regresja RSA/DH/MITM | PENDING INDEPENDENT REVIEW |
 | G18 | Metryki i rzeczywisty odbiór alarmów offline, 5xx i ważności TLS | PENDING INDEPENDENT REVIEW |
 | G19 | Bezpieczne logi dziewięciu kontenerów i retencja ≤7 dni | PENDING INDEPENDENT REVIEW |
-| G20 | Digesty, SBOM, aktualna baza CVE i triage | FAIL |
+| G20 | Digesty, SBOM, aktualna baza CVE i triage | PENDING INDEPENDENT REVIEW |
 | G21 | 20 sesji/15 min, 32/5 min, p95 <2 s, zero naruszeń/OOM/restartów | PENDING INDEPENDENT REVIEW |
 | G22 | 1000 create/delete, cleanup po TTL, RSS poniżej 80% limitu | PENDING INDEPENDENT REVIEW |
 | G23 | Pełny rollback A → B → A, sesja, dane, sekrety i archiwum | PENDING INDEPENDENT REVIEW |
@@ -33,7 +33,7 @@
 Sprint 5 raportował 3 lokalnie potwierdzone, 16 częściowych i 6 otwartych.
 Sprint 7 przypisuje status na podstawie wykonanego testu i osobno ujmuje
 niezależny odbiór. Dodatni pomiar bez zatwierdzenia to PENDING INDEPENDENT
-REVIEW. Obie klasyfikacje mierzą inny etap odbioru. Sprint 7: 25/25 ocenionych, 24 oczekujące na niezależny odbiór, 1 FAIL (G20). G24 ma potwierdzony włączony kanał, lecz brak potwierdzonego odbioru próbnego zgłoszenia.
+REVIEW. Obie klasyfikacje mierzą inny etap odbioru. Sprint 7: 25/25 ocenionych, 25 oczekujących na niezależny odbiór, 0 FAIL. G20 ma 71 HIGH z oceną redukcji ryzyka dla obecnej konfiguracji i 0 CRITICAL po wdrożeniu czterech obrazów. G24 ma potwierdzony włączony kanał, lecz brak potwierdzonego odbioru próbnego zgłoszenia.
 
 ## Obciążenie i izolacja
 
@@ -67,9 +67,10 @@ Próba TTL na VM wygasiła rekordy bez K. Końcowy RSS po tej próbie to 56 352 
 ## Sanitizery, SBOM, CI i decyzja
 
 - CTest 2/2 z ASan, UBSan i LeakSanitizer. [Wynik](evidence/sprint7/sanitizers.txt)
-- Zestaw A ma 312 HIGH i 12 CRITICAL. Cztery zaktualizowane obrazy
-  kandydujące mają 71 HIGH i 0 CRITICAL w skanie z nowymi SBOM. Audyt lockfile Python po
-  poprawce ma 0 ustaleń. [Triage](evidence/sprint7/cve-triage.md)
+- Zestaw A miał 312 HIGH i 12 CRITICAL. Cztery wdrożone obrazy mają 71 HIGH
+  i 0 CRITICAL w ponownym skanie z nowymi SBOM. Audyt lockfile Python po
+  poprawce ma 0 ustaleń. [Triage](evidence/sprint7/cve-triage.md) i
+  [wdrożenie](evidence/sprint7/g20-deployed.txt).
 - Bazowe CI `67079d8` zielone. 1661 pytest PASS, 157 SKIP, 95 testów backendu,
   135 Vitest, Chrome 84 i Firefox 84. Lokalne zmiany odbiorowe 1663 pytest PASS,
   157 SKIP. CI zmian odbiorowych nie zostało opublikowane. [CI](evidence/sprint7/ci.txt)

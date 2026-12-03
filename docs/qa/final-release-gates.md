@@ -34,7 +34,7 @@ Kryteria i wartości progowe pochodzą z [release gate](../security/release-gate
 | G17 | CryptoCore i ABI, ASan/UBSan, pełna regresja RSA/DH/MITM | PENDING INDEPENDENT REVIEW | CTest 2/2 z trzema sanitizerami. Pytest 1661 PASS i 157 SKIP, backend 95 PASS, Vitest 135, lint i build PASS. [ASan/UBSan i CI](evidence/sprint7/README.md) | 67079d8 | Fedora, CI | 2026-12-03 | Oczekuje na QA |
 | G18 | Metryki i rzeczywisty odbiór alarmów offline, 5xx i ważności TLS | PENDING INDEPENDENT REVIEW | Cztery cele UP, prywatne metryki. Lokalny odbiornik: Alice firing 54,7 s i resolved 28,7 s, HTTP 5xx firing 25,7 s, TLS firing 20,4 s. Pierwszą próbę przerwał warunek DNS, poprawka przypięła adres przy ścisłym TLS. Odbiór człowieka i QA pozostają otwarte. [Czasy UTC](evidence/sprint7/alerts.txt) | 67079d8 | VM | 2026-12-03 | Oczekuje na QA |
 | G19 | Bezpieczne logi dziewięciu kontenerów i retencja ≤7 dni | PENDING INDEPENDENT REVIEW | Canary HTTPS i 5xx na VM potwierdziły brak sprawdzanych markerów i poświadczeń w logach wszystkich usług. Audyt proxy obejmuje konfigurację zapisów i logi kontenera. Brak wdrożonego APM. Potwierdzono efektywną retencję i prawa journald. [Wynik](evidence/sprint7/alerts.txt) | 67079d8 | VM | 2026-12-03 | Oczekuje na QA |
-| G20 | Digesty, SBOM, aktualna baza CVE i triage | FAIL | Zestaw A: 312 HIGH i 12 CRITICAL. Cztery ponownie zeskanowane obrazy kandydujące: 71 HIGH i 0 CRITICAL, wraz z nowymi SBOM. Zestaw kandydatów wymaga triage pozostałych HIGH i odbioru na stagingu. [Triage](evidence/sprint7/cve-triage.md) | 67079d8 | VM | 2026-12-03 | Oczekuje na QA |
+| G20 | Digesty, SBOM, aktualna baza CVE i triage | PENDING INDEPENDENT REVIEW | Zestaw `g20-candidate-20261203` wdrożony na VM: 9 healthy, audyt runtime, pełny smoke i monitoring PASS. Cztery faktycznie uruchomione obrazy ponownie zeskanowane: 71 HIGH, 0 CRITICAL; wszystkie 71 wpisów przypisano do 22 CVE i oceniono ścieżki osiągalności w bieżącej konfiguracji. Pozostałe HIGH są obecne w obrazach; ocena redukcji ryzyka wymaga niezależnego review. [Triage](evidence/sprint7/cve-triage.md), [wynik wdrożenia](evidence/sprint7/g20-deployed.txt) | 7837ff4 | VM, host | 2026-12-03 | Oczekuje na QA i właściciela ryzyka |
 | G21 | 20 sesji/15 min, 32/5 min, p95 <2 s, zero naruszeń/OOM/restartów | PENDING INDEPENDENT REVIEW | 20 sesji przez 900 s i 32 przez 300 s po rozgrzewce, 5 IP bez zmiany XFF, peak running 20/32. p95 53,042 / 57,307 ms. 0 naruszeń izolacji, OOM, zmian PID/restartów i 5xx. Trzeci create z jednego IP dostał 429. Pomiar docelowego VPS odroczony. [Wykres](evidence/sprint7/load.png) | 67079d8 | VM | 2026-12-03 | Oczekuje na QA |
 | G22 | 1000 create/delete, cleanup po TTL, RSS poniżej 80% limitu | PENDING INDEPENDENT REVIEW | 1000 cykli po rozgrzewce w 4,3 s, wzrost RSS 432 KiB. Maksimum VM 1096,352 MiB, backend 57,074 MiB przy limicie 512 MiB. Po obciążeniu wszystkie liczniki sesji wróciły do 0. Osobna próba domyślnego TTL na stagingu potwierdziła wygasłe rekordy bez K oraz zero created/running. RSS po próbie 56 352 KiB. [CSV](evidence/sprint7/load-memory.csv) | 67079d8 | Fedora, VM | 2026-12-03 | Oczekuje na QA |
 | G23 | Pełny rollback A → B → A, sesja, dane, sekrety i archiwum | PENDING INDEPENDENT REVIEW | Pełny audyt i smoke trzech etapów, nowe epoch, dokładne image ID A po rollbacku, zachowane sekrety/TLS/firewall/Prometheus. Eksport/import czterech obrazów ze sprawdzeniem SHA-256. Firefox potwierdził utratę i odzyskanie pracy. [Zestawy](evidence/sprint7/cve-and-images.txt), [UI](evidence/sprint7/ui.txt) | 67079d8, B: 191607f | VM, Firefox | 2026-12-03 | Oczekuje na QA |
@@ -58,16 +58,17 @@ poufny kanał, niezależne review i akceptację PO.
 | --- | ---: |
 | Ocenione bramki | 25/25 |
 | PASS | 0 |
-| FAIL | 1 |
+| FAIL | 0 |
 | NOT RUN | 0 |
 | DEFERRED — PUBLIC jako całe bramki | 0 |
 | Odroczone publiczne podkryteria stagingowych G11/G12/G21/G22 | 4 |
-| PENDING INDEPENDENT REVIEW | 24 |
+| PENDING INDEPENDENT REVIEW | 25 |
 | DoD z dodatnim dowodem technicznym | 8/9 |
 
-Na VM zweryfikowano końcowy smoke HTTPS oraz dziewięć usług healthy na
-zestawie A. Timer monitoringu działa, przywrócono właściwy snapshot TLS,
-a adresy klientów obciążeniowych usunięto.
+Na VM zweryfikowano ponownie pełny smoke HTTPS oraz dziewięć usług healthy na
+zestawie `g20-candidate-20261203`. Wcześniejszy stan zestawu A, timer
+monitoringu, przywrócenie TLS i usunięcie adresów testowych udokumentowano
+w poprzednim protokole.
 [Końcowy stan VM](evidence/sprint7/vm-final.txt) · [Końcowy smoke i TTL](evidence/sprint7/ttl.txt) · [Brak aktywnych awarii i sieci testowych](evidence/sprint7/active-final.txt)
 
 Zielone CI dotyczy bazowego SHA. Pełny lokalny pytest zmian odbiorowych

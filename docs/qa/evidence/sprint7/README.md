@@ -40,7 +40,9 @@ Surowe dane nie zawierają poświadczeń, identyfikatorów sesji ani wartości K
 
 - [Alarmy i czasy dostarczenia UTC](alerts.txt)
 - [Grupy HIGH/CRITICAL oraz identyfikatory obrazów](cve-and-images.txt)
-- [Triage](cve-triage.md), [audyt lockfile](package-audit.json)
+- [Triage](cve-triage.md), [71 wpisów CVE po wdrożeniu](g20-deployed-cves.tsv),
+  [image ID, sumy raportów, zdrowie usług i smoke](g20-deployed.txt),
+  [audyt lockfile](package-audit.json)
 - [Status prywatnego kanału](private-reporting.txt)
 
 - [Końcowy stan dziewięciu usług](vm-final.txt), [TTL, 413, 429 i końcowy smoke](ttl.txt)

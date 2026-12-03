@@ -1,0 +1,72 @@
+CVE	pakiet	wersja	wersja poprawki	opis skanera	URL skanera	obraz
+CVE-2026-78661	golang.org/x/net	v0.61.0	0.62.0	golang.org/x/net/html: golang.org/x/net/html: Denial of Service via crafted HTML input	https://avd.aquasec.com/nvd/cve-2026-78661	prometheus
+CVE-2026-78661	golang.org/x/net	v0.61.0	0.62.0	golang.org/x/net/html: golang.org/x/net/html: Denial of Service via crafted HTML input	https://avd.aquasec.com/nvd/cve-2026-78661	prometheus
+CVE-2026-78661	golang.org/x/net	v0.61.0	0.62.0	golang.org/x/net/html: golang.org/x/net/html: Denial of Service via crafted HTML input	https://avd.aquasec.com/nvd/cve-2026-78661	alertmanager
+CVE-2026-78661	golang.org/x/net	v0.61.0	0.62.0	golang.org/x/net/html: golang.org/x/net/html: Denial of Service via crafted HTML input	https://avd.aquasec.com/nvd/cve-2026-78661	alertmanager
+CVE-2026-76642	bsdutils	1:2.41.5-0+deb13u1		util-linux: util-linux: failed external mount helper still runs privileged X-mount post-hooks	https://avd.aquasec.com/nvd/cve-2026-76642	runtime
+CVE-2026-78408	bsdutils	1:2.41.5-0+deb13u1		util-linux: util-linux: nsenter --join-cgroup leaks root cgroup migration authority	https://avd.aquasec.com/nvd/cve-2026-78408	runtime
+CVE-2026-78409	bsdutils	1:2.41.5-0+deb13u1		util-linux: util-linux: X-mount.subdir detached-tree resolution can escape via intermediate symlinks	https://avd.aquasec.com/nvd/cve-2026-78409	runtime
+CVE-2026-78410	bsdutils	1:2.41.5-0+deb13u1		util-linux: util-linux: restricted bind mounts do not pin the source, allowing X-mount.owner/group/mode redirection	https://avd.aquasec.com/nvd/cve-2026-78410	runtime
+CVE-2026-54369	libacl1	2.3.2-2+b1		acl: Symlink traversal privilege escalation via libacl functions	https://avd.aquasec.com/nvd/cve-2026-54369	runtime
+CVE-2026-76642	libblkid1	2.41.5-0+deb13u1		util-linux: util-linux: failed external mount helper still runs privileged X-mount post-hooks	https://avd.aquasec.com/nvd/cve-2026-76642	runtime
+CVE-2026-78408	libblkid1	2.41.5-0+deb13u1		util-linux: util-linux: nsenter --join-cgroup leaks root cgroup migration authority	https://avd.aquasec.com/nvd/cve-2026-78408	runtime
+CVE-2026-78409	libblkid1	2.41.5-0+deb13u1		util-linux: util-linux: X-mount.subdir detached-tree resolution can escape via intermediate symlinks	https://avd.aquasec.com/nvd/cve-2026-78409	runtime
+CVE-2026-78410	libblkid1	2.41.5-0+deb13u1		util-linux: util-linux: restricted bind mounts do not pin the source, allowing X-mount.owner/group/mode redirection	https://avd.aquasec.com/nvd/cve-2026-78410	runtime
+CVE-2026-76642	liblastlog2-2	2.41.5-0+deb13u1		util-linux: util-linux: failed external mount helper still runs privileged X-mount post-hooks	https://avd.aquasec.com/nvd/cve-2026-76642	runtime
+CVE-2026-78408	liblastlog2-2	2.41.5-0+deb13u1		util-linux: util-linux: nsenter --join-cgroup leaks root cgroup migration authority	https://avd.aquasec.com/nvd/cve-2026-78408	runtime
+CVE-2026-78409	liblastlog2-2	2.41.5-0+deb13u1		util-linux: util-linux: X-mount.subdir detached-tree resolution can escape via intermediate symlinks	https://avd.aquasec.com/nvd/cve-2026-78409	runtime
+CVE-2026-78410	liblastlog2-2	2.41.5-0+deb13u1		util-linux: util-linux: restricted bind mounts do not pin the source, allowing X-mount.owner/group/mode redirection	https://avd.aquasec.com/nvd/cve-2026-78410	runtime
+CVE-2026-76642	libmount1	2.41.5-0+deb13u1		util-linux: util-linux: failed external mount helper still runs privileged X-mount post-hooks	https://avd.aquasec.com/nvd/cve-2026-76642	runtime
+CVE-2026-78408	libmount1	2.41.5-0+deb13u1		util-linux: util-linux: nsenter --join-cgroup leaks root cgroup migration authority	https://avd.aquasec.com/nvd/cve-2026-78408	runtime
+CVE-2026-78409	libmount1	2.41.5-0+deb13u1		util-linux: util-linux: X-mount.subdir detached-tree resolution can escape via intermediate symlinks	https://avd.aquasec.com/nvd/cve-2026-78409	runtime
+CVE-2026-78410	libmount1	2.41.5-0+deb13u1		util-linux: util-linux: restricted bind mounts do not pin the source, allowing X-mount.owner/group/mode redirection	https://avd.aquasec.com/nvd/cve-2026-78410	runtime
+CVE-2025-69720	libncursesw6	6.5+20250216-2		ncurses: ncurses: Buffer overflow vulnerability may lead to arbitrary code execution.	https://avd.aquasec.com/nvd/cve-2025-69720	runtime
+CVE-2026-76642	libsmartcols1	2.41.5-0+deb13u1		util-linux: util-linux: failed external mount helper still runs privileged X-mount post-hooks	https://avd.aquasec.com/nvd/cve-2026-76642	runtime
+CVE-2026-78408	libsmartcols1	2.41.5-0+deb13u1		util-linux: util-linux: nsenter --join-cgroup leaks root cgroup migration authority	https://avd.aquasec.com/nvd/cve-2026-78408	runtime
+CVE-2026-78409	libsmartcols1	2.41.5-0+deb13u1		util-linux: util-linux: X-mount.subdir detached-tree resolution can escape via intermediate symlinks	https://avd.aquasec.com/nvd/cve-2026-78409	runtime
+CVE-2026-78410	libsmartcols1	2.41.5-0+deb13u1		util-linux: util-linux: restricted bind mounts do not pin the source, allowing X-mount.owner/group/mode redirection	https://avd.aquasec.com/nvd/cve-2026-78410	runtime
+CVE-2026-119373	libsqlite3-0	3.46.1-7+deb13u2		sqlite: sqlite: Denial of service via heap-based buffer overflow in FTS5	https://avd.aquasec.com/nvd/cve-2026-119373	runtime
+CVE-2026-119374	libsqlite3-0	3.46.1-7+deb13u2		sqlite: sqlite: Arbitrary code execution via corrupted FTS5 index	https://avd.aquasec.com/nvd/cve-2026-119374	runtime
+CVE-2026-119379	libsqlite3-0	3.46.1-7+deb13u2		sqlite: sqlite: Arbitrary code execution via crafted session changesets	https://avd.aquasec.com/nvd/cve-2026-119379	runtime
+CVE-2026-107494	libssl3t64	3.5.9-1~deb13u1		openssl: OpenSSL: Denial of Service via unbounded QUIC frame queueing	https://avd.aquasec.com/nvd/cve-2026-107494	runtime
+CVE-2026-124709	libssl3t64	3.5.9-1~deb13u1		openssl: openssl: Denial of Service via memory leak in QUIC stream handling	https://avd.aquasec.com/nvd/cve-2026-124709	runtime
+CVE-2026-16742	libsystemd0	257.13-1~deb13u1		systemd: systemd-homed: Local privilege escalation via missing home-record signature verification	https://avd.aquasec.com/nvd/cve-2026-16742	runtime
+CVE-2025-69720	libtinfo6	6.5+20250216-2		ncurses: ncurses: Buffer overflow vulnerability may lead to arbitrary code execution.	https://avd.aquasec.com/nvd/cve-2025-69720	runtime
+CVE-2026-16742	libudev1	257.13-1~deb13u1		systemd: systemd-homed: Local privilege escalation via missing home-record signature verification	https://avd.aquasec.com/nvd/cve-2026-16742	runtime
+CVE-2026-76642	libuuid1	2.41.5-0+deb13u1		util-linux: util-linux: failed external mount helper still runs privileged X-mount post-hooks	https://avd.aquasec.com/nvd/cve-2026-76642	runtime
+CVE-2026-78408	libuuid1	2.41.5-0+deb13u1		util-linux: util-linux: nsenter --join-cgroup leaks root cgroup migration authority	https://avd.aquasec.com/nvd/cve-2026-78408	runtime
+CVE-2026-78409	libuuid1	2.41.5-0+deb13u1		util-linux: util-linux: X-mount.subdir detached-tree resolution can escape via intermediate symlinks	https://avd.aquasec.com/nvd/cve-2026-78409	runtime
+CVE-2026-78410	libuuid1	2.41.5-0+deb13u1		util-linux: util-linux: restricted bind mounts do not pin the source, allowing X-mount.owner/group/mode redirection	https://avd.aquasec.com/nvd/cve-2026-78410	runtime
+CVE-2026-124851	libzstd1	1.5.7+dfsg-1	1.5.7+dfsg-1+deb13u1	zstd: Zstandard Information Disclosure via Uninitialized Buffer	https://avd.aquasec.com/nvd/cve-2026-124851	runtime
+CVE-2026-76642	login	1:4.16.0-2+really2.41.5-0+deb13u1		util-linux: util-linux: failed external mount helper still runs privileged X-mount post-hooks	https://avd.aquasec.com/nvd/cve-2026-76642	runtime
+CVE-2026-78408	login	1:4.16.0-2+really2.41.5-0+deb13u1		util-linux: util-linux: nsenter --join-cgroup leaks root cgroup migration authority	https://avd.aquasec.com/nvd/cve-2026-78408	runtime
+CVE-2026-78409	login	1:4.16.0-2+really2.41.5-0+deb13u1		util-linux: util-linux: X-mount.subdir detached-tree resolution can escape via intermediate symlinks	https://avd.aquasec.com/nvd/cve-2026-78409	runtime
+CVE-2026-78410	login	1:4.16.0-2+really2.41.5-0+deb13u1		util-linux: util-linux: restricted bind mounts do not pin the source, allowing X-mount.owner/group/mode redirection	https://avd.aquasec.com/nvd/cve-2026-78410	runtime
+CVE-2026-76642	mount	2.41.5-0+deb13u1		util-linux: util-linux: failed external mount helper still runs privileged X-mount post-hooks	https://avd.aquasec.com/nvd/cve-2026-76642	runtime
+CVE-2026-78408	mount	2.41.5-0+deb13u1		util-linux: util-linux: nsenter --join-cgroup leaks root cgroup migration authority	https://avd.aquasec.com/nvd/cve-2026-78408	runtime
+CVE-2026-78409	mount	2.41.5-0+deb13u1		util-linux: util-linux: X-mount.subdir detached-tree resolution can escape via intermediate symlinks	https://avd.aquasec.com/nvd/cve-2026-78409	runtime
+CVE-2026-78410	mount	2.41.5-0+deb13u1		util-linux: util-linux: restricted bind mounts do not pin the source, allowing X-mount.owner/group/mode redirection	https://avd.aquasec.com/nvd/cve-2026-78410	runtime
+CVE-2025-69720	ncurses-base	6.5+20250216-2		ncurses: ncurses: Buffer overflow vulnerability may lead to arbitrary code execution.	https://avd.aquasec.com/nvd/cve-2025-69720	runtime
+CVE-2025-69720	ncurses-bin	6.5+20250216-2		ncurses: ncurses: Buffer overflow vulnerability may lead to arbitrary code execution.	https://avd.aquasec.com/nvd/cve-2025-69720	runtime
+CVE-2026-107494	openssl	3.5.9-1~deb13u1		openssl: OpenSSL: Denial of Service via unbounded QUIC frame queueing	https://avd.aquasec.com/nvd/cve-2026-107494	runtime
+CVE-2026-124709	openssl	3.5.9-1~deb13u1		openssl: openssl: Denial of Service via memory leak in QUIC stream handling	https://avd.aquasec.com/nvd/cve-2026-124709	runtime
+CVE-2026-107494	openssl-provider-legacy	3.5.9-1~deb13u1		openssl: OpenSSL: Denial of Service via unbounded QUIC frame queueing	https://avd.aquasec.com/nvd/cve-2026-107494	runtime
+CVE-2026-124709	openssl-provider-legacy	3.5.9-1~deb13u1		openssl: openssl: Denial of Service via memory leak in QUIC stream handling	https://avd.aquasec.com/nvd/cve-2026-124709	runtime
+CVE-2026-9538	perl-base	5.40.1-6+deb13u1		perl-Archive-Tar: perl-Archive-Tar: Denial of Service via crafted tar header with large entry size	https://avd.aquasec.com/nvd/cve-2026-9538	runtime
+CVE-2026-76642	util-linux	2.41.5-0+deb13u1		util-linux: util-linux: failed external mount helper still runs privileged X-mount post-hooks	https://avd.aquasec.com/nvd/cve-2026-76642	runtime
+CVE-2026-78408	util-linux	2.41.5-0+deb13u1		util-linux: util-linux: nsenter --join-cgroup leaks root cgroup migration authority	https://avd.aquasec.com/nvd/cve-2026-78408	runtime
+CVE-2026-78409	util-linux	2.41.5-0+deb13u1		util-linux: util-linux: X-mount.subdir detached-tree resolution can escape via intermediate symlinks	https://avd.aquasec.com/nvd/cve-2026-78409	runtime
+CVE-2026-78410	util-linux	2.41.5-0+deb13u1		util-linux: util-linux: restricted bind mounts do not pin the source, allowing X-mount.owner/group/mode redirection	https://avd.aquasec.com/nvd/cve-2026-78410	runtime
+CVE-2026-140044	busybox	1.37.0-r31	1.37.0-r32	busybox: BusyBox: Information disclosure via unconfigured HTTP daemon document root	https://avd.aquasec.com/nvd/cve-2026-140044	web
+CVE-2026-140044	busybox-binsh	1.37.0-r31	1.37.0-r32	busybox: BusyBox: Information disclosure via unconfigured HTTP daemon document root	https://avd.aquasec.com/nvd/cve-2026-140044	web
+CVE-2026-107494	libcrypto3	3.5.9-r1	3.5.10-r0	openssl: OpenSSL: Denial of Service via unbounded QUIC frame queueing	https://avd.aquasec.com/nvd/cve-2026-107494	web
+CVE-2026-124709	libcrypto3	3.5.9-r1	3.5.9-r2	openssl: openssl: Denial of Service via memory leak in QUIC stream handling	https://avd.aquasec.com/nvd/cve-2026-124709	web
+CVE-2026-107494	libssl3	3.5.9-r1	3.5.10-r0	openssl: OpenSSL: Denial of Service via unbounded QUIC frame queueing	https://avd.aquasec.com/nvd/cve-2026-107494	web
+CVE-2026-124709	libssl3	3.5.9-r1	3.5.9-r2	openssl: openssl: Denial of Service via memory leak in QUIC stream handling	https://avd.aquasec.com/nvd/cve-2026-124709	web
+CVE-2026-11979	libxml2	2.13.9-r3	2.13.9-r5	libxml2: libxml2: Arbitrary code execution in xmlcatalog utility via buffer overflow	https://avd.aquasec.com/nvd/cve-2026-11979	web
+CVE-2026-86138	libxml2	2.13.9-r3	2.13.9-r4	libxml2: libxml2: Arbitrary code execution via heap-based buffer overflow	https://avd.aquasec.com/nvd/cve-2026-86138	web
+CVE-2026-86139	libxml2	2.13.9-r3	2.13.9-r4	libxml2: libxml2: Integer overflow in xmlURIEscapeStr may lead to arbitrary code execution	https://avd.aquasec.com/nvd/cve-2026-86139	web
+CVE-2026-86140	libxml2	2.13.9-r3	2.13.9-r4	libxml2: libxml2: Arbitrary code execution via stack-based buffer overflow in xmlSnprintfElements	https://avd.aquasec.com/nvd/cve-2026-86140	web
+CVE-2026-86142	libxml2	2.13.9-r3	2.13.9-r4	libxml2: libxml2: Heap-based buffer overflow in xmlXPtrEval due to xpointer length saturation	https://avd.aquasec.com/nvd/cve-2026-86142	web
+CVE-2026-86143	libxml2	2.13.9-r3	2.13.9-r4	libxml2: libxml2: Data integrity issues due to integer overflow in write callbacks	https://avd.aquasec.com/nvd/cve-2026-86143	web
+CVE-2026-140044	ssl_client	1.37.0-r31	1.37.0-r32	busybox: BusyBox: Information disclosure via unconfigured HTTP daemon document root	https://avd.aquasec.com/nvd/cve-2026-140044	web
