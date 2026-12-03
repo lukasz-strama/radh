@@ -58,17 +58,21 @@ Alice/Bob/Mallory korzystające wyłącznie z internal API. UI używa DH v2;
 `RADH_LEGACY_API_ENABLED=false` wyłącza stare sesje i heartbeat v1. `/current`
 nie jest dostępne. RSA/keygen i matematyczne demo DH zachowują endpointy v1.
 
-Inicjalizator tworzy trzy niezależne tokeny w ignorowanym `.local/secrets/`.
+Inicjalizator tworzy trzy niezależne tokeny i trzy puste sloty rotacji
+w ignorowanym `.local/secrets/`.
 Nie nadpisuje istniejących. Root jest wymagany do ustawienia UID/GID 10001,
-trybu plików 0400 i katalogu root:root 0700. Backend ma trzy read-only bindy,
-a każdy węzeł tylko własny. Web/front nie otrzymują tokenów. Compose nie zmienia
+trybu plików 0400 i katalogu root:root 0700. Backend ma read-only bindy bieżących
+i poprzednich tokenów, a każdy węzeł tylko bieżący token swojej roli. Web/front
+nie otrzymują tokenów. Compose nie zmienia
 właściciela plików za nas; runtime healthcheck sprawdza UID/GID/tryb/odczyt i
-read-only mount. SELinux na Fedorze: inicjalizator jawnie nadaje trzem plikom
+read-only mount. SELinux na Fedorze: inicjalizator jawnie nadaje sześciu plikom
 współdzieloną etykietę `container_file_t:s0`, także dla istniejących tokenów.
 Pozostawiono bind `selinux: z`, ale Compose 5.6 może pominąć tę opcję przy
 `create_host_path: false`; nie polegamy na niej jako jedynym relabelowaniu.
 Wariant rootless Docker wymaga osobnego uzgodnienia mapowania UID, nie jest
 obsługiwany przez ten skrypt. Nie stosuj chmod 644 ani wyłączania SELinux.
+Rotację i natychmiastowe odwołanie opisuje
+[runbook G13](docs/security/role-token-rotation.md).
 
 ```sh
 sudo docker compose logs --tail=100 web backend alice bob mallory

@@ -33,7 +33,7 @@ wymagają osobnych wyników. [Weryfikacja lokalnego stagingu](../architecture/st
 | G10 | Wygasły heartbeat, restart roli, duplikat procesu i restart backendu dają przewidywalne failed/404 i nowy epoch; brak cross-session writes | Testy rzeczywistych restartów i fencing | #68/#69/#71 |
 | G11 | Wyłącznie 443 i 80 redirect/ACME dostępne publicznie; 8000/internal/metryki/docker.sock niedostępne; SSH ograniczone | Zatwierdzona konfiguracja firewall i proxy + lokalny test zewnętrznego interfejsu stagingu | operator |
 | G12 | Poprawny certyfikat i hostname, TLS 1.2/1.3, redirect, HSTS po odbiorze; odnowienie sprawdzone; alert <14 dni | Raport konfiguracji TLS i próbnego odnowienia | operator, PBI wdrożeniowe |
-| G13 | Unikalne 256-bitowe tokeny ról w oddzielnych plikach, brak w Git/build/dist/env dump/logach; odwołanie tokenu z kontrolowanym restartem w Sprincie A; przed publikacją także rotacja bez przestoju z ≤60 s grace odcina stary token | Skan sekretów, próba odwołania i rotacji wszystkich ról | #68/#69 (auth/odwołanie); operator + follow-up (rotacja bez przestoju) |
+| G13 | Unikalne 256-bitowe tokeny ról w oddzielnych plikach, brak w Git/build/dist/env dump/logach; rotacja bez przestoju z ≤60 s grace odcina stary token, jawne revoke działa natychmiast i nie zmienia instance_id | Skan sekretów, próba odwołania i rotacji wszystkich ról według runbooka | #123 + operator; [runbook](role-token-rotation.md) |
 | G14 | Brak wildcard credentialed CORS; obcy Origin odrzucany; brak auth cookies; CSP bez unsafe-inline/eval, frame-ancestors none, no-store API, no-referrer | Test negatywny CSRF/CORS i nagłówków także przy 4xx/5xx | #69/#70/#71 + operator |
 | G15 | Wszystkie wartości z API renderowane jako tekst; próby HTML/JS nie wykonują skryptu; tokeny tylko per karta; expired 200 usuwa K, zachowuje możliwość DELETE, token kasowany po DELETE/404/410 lub porzuceniu widoku | Testy UI na lokalnym buildzie produkcyjnym | #70/#71 |
 | G16 | Runtime non-root, cap_drop ALL, no-new-privileges, read-only, brak mountu kodu/docker.sock; limity CPU/RAM/PID zweryfikowane w inspect | Raport runtime Compose na rzeczywistym Dockerze | operator, #73 konfiguracja |
@@ -99,9 +99,8 @@ projektu: brak załączników/fetch URL, limity, escaping, moderacja i retencja.
 - #74: zasady bety, zakres dostępności, prywatność/retencja i kanał poufny.
 - Osobne PBI operacyjne przed publikacją: domena/TLS/monitoring, secret provisioning,
   skan i digesty, uruchomienie na VPS, przyjęcie runbooka oraz rollback.
-  Rotacja bez przerywania usług z G13 może być wykonana po Sprincie A, ale
-  nadal blokuje publikację do czasu odbioru. W Sprincie A wymagane jest auth
-  i skuteczne odwołanie tokenów z kontrolowanym zatrzymaniem/restartem.
+  #123 dostarcza rotację bez przerywania usług i odwołanie G13, ale nadal
+  blokuje publikację do czasu odbioru wszystkich ról na stagingu i skanu sekretów.
 - Odbiór G21/G22 na VPS i pełnego gate wymaga udziału operatora po gotowości
   implementacji. Przyszłe HA, trwałość i centralne dashboardy są poza pierwszą
   betą; podstawowy monitoring i alarmy G18 pozostają obowiązkowe.

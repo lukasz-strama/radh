@@ -55,8 +55,9 @@ ustawić UID/GID 10001. Nie polegamy na uid/gid/mode w deklaracji Compose secret
 file-based secrets są mountami plików hosta, a ich deklaracja nie naprawia praw.
 Używamy jawnych read-only bindów z create_host_path=false. Brak pliku blokuje
 start zamiast utworzyć pusty katalog. Inicjalizator na hoście z SELinux jawnie
-wywołuje chcon dla trzech plików: typ container_file_t, współdzielony zakres s0.
-Backend i właściwy węzeł czytają ten sam plik, więc nie nadajemy prywatnych
+wywołuje chcon dla sześciu plików bieżących/previous: typ container_file_t,
+współdzielony zakres s0. Backend i właściwy węzeł czytają plik bieżący,
+więc nie nadajemy prywatnych
 kategorii pojedynczego kontenera. Nie zmieniamy praw 0400 ani polityki SELinux.
 
 Uwaga potwierdzona w Compose 5.6: create_host_path=false wybiera Mount API,
@@ -64,7 +65,7 @@ a buildBindOption nie przekazuje relabelowania. Pole selinux:z pozostaje w
 konfiguracji, lecz samo nie gwarantuje etykiety. Źródło:
 [implementacja Compose 5.6](https://github.com/docker/compose/blob/v5.6.0/pkg/compose/create.go).
 Po odtworzeniu etykiet hosta przez restorecon ponownie uruchom inicjalizator;
-chcon nie tworzy trwałej reguły fcontext. Zmiana jest ograniczona do trzech plików,
+chcon nie tworzy trwałej reguły fcontext. Zmiana jest ograniczona do sześciu plików,
 nie do katalogu projektu lub katalogu domowego.
 
 ```sh
@@ -80,12 +81,14 @@ sudo docker compose ps
 
 Katalog .local/secrets ma root:root 0700, każdy plik 10001:10001 0400.
 Tokeny generuje secrets.token_urlsafe(32), trzy niezależne; inicjalizator nie
-nadpisuje istniejących i odrzuca symlinki oraz nieprawidłowe prawa. Katalog jest
+nadpisuje istniejących i odrzuca symlinki oraz nieprawidłowe prawa. Tworzy też
+trzy puste sloty `.previous` dla kontrolowanej rotacji. Katalog jest
 ignorowany przez Git i build context. Nie umieszczać tokenów w .env, ARG, ENV
 obrazu ani argumentach procesu. Backend montuje wszystkie trzy pliki, węzeł
-wyłącznie swój; web nie ma żadnych mountów/zmiennych poświadczeń.
-Zmiana tokenów wymaga kontrolowanego restartu backendu i węzłów (sesje giną).
-Rotacja bez przestoju pozostaje osobną bramką G13, poza #87.
+wyłącznie swój; backend dodatkowo montuje trzy sloty poprzednich tokenów,
+a web nie ma żadnych mountów/zmiennych poświadczeń. Rotację bez restartu,
+z grace do 60 s i natychmiastowym odwołaniem opisuje
+[runbook G13](../security/role-token-rotation.md).
 
 Po starcie sonda każdej usługi runtime weryfikuje UID/GID/0400, możliwość
 odczytu i flagę read-only rzeczywiście zamontowanych plików przez statvfs.
@@ -170,9 +173,10 @@ Tokeny ról generuje operator (`secrets.token_urlsafe(32)`), trzy niezależne pl
 z dostępem tylko dla odpowiedniego UID; backend dostaje ich skróty lub prywatne
 pliki konfiguracyjne. Bez ARG/ENV podczas builda, obrazu, frontendu i Git.
 Ścieżki `_FILE` są obsługiwane przez #68/#69 i montowane w lokalnym Compose #87.
-W Sprincie A dopuszczamy wymianę tokenów ról z zatrzymaniem/restartem usług
-oraz fencing; rotacja bez przestoju z maks. 60 s nakładania tokenów to follow-up
-operacyjny obowiązkowy przed publikacją (G13), poza implementacją #68–71.
+#123 dodaje chroniony slot poprzedniego tokenu, deadline do 60 s oraz atomowy
+hot reload backendu i pojedynczej roli przez `SIGHUP`, bez zmiany instance_id.
+Odwołanie może zakończyć grace natychmiast; błęd reloadu zachowuje ostatni
+poprawny snapshot. Odbiór runtime na stagingu nadal jest wymagany przez G13.
 Owner tokeny powstają na serwerze w #69 i są ograniczone do życia sesji.
 Hasło do TLS/ACME, token roli i prywatny wykładnik edukacyjny to różne aktywa.
 

@@ -1,6 +1,6 @@
 # Model zagrożeń RADH — STRIDE
 
-Data: 2026-11-17. Podstawa kodu: main a37d066. Zakres: aplikacja WWW,
+Data bazowa: 2026-11-17. Aktualizacja #123: 2026-12-03. Zakres: aplikacja WWW,
 Python/ctypes/C, procesy DH, kontenery, przyszła wielosesyjność i kanał zgłoszeń.
 Dokument jest oceną projektową; nie wynikiem pentestu. Nie wykonywano ataków
 na publiczne usługi. Schemat przepływów i granic: [deployment](../architecture/deployment.md).
@@ -51,7 +51,8 @@ Właściciel oznacza obszar realizacji, nie zdalne przypisanie issue.
 | --- | --- | --- | --- | ---: | ---: | --- | --- | --- | --- |
 | S01 | Spoofing | Podszycie pod Alice/Bob przez sender/recipient w body | Wiadomości i ACK | 5 | 4 | 20 krytyczne | Token per rola, sender z tożsamości serwera, macierz uprawnień internal | Daniel #69 + Łukasz #68 | planowane; blokuje |
 | S02 | Spoofing | Fałszywy heartbeat Mallory odblokowuje MITM | Obecność i start | 5 | 3 | 15 wysokie | Uwierzytelniony heartbeat, instance_id, lease i przypisanie przy starcie | #68/#69 | planowane; blokuje |
-| S03 | Spoofing | Przejęty stary proces kontynuuje sesję po restarcie/duplikacie roli | Sekrety i poprawność przebiegu | 3 | 4 | 12 wysokie | Epoch, fencing instance_id, odmowa drugiej żywej instancji; fail zamiast odtworzenia sekretu | #68/#69 | planowane; blokuje |
+| S03 | Spoofing | Przejęty stary proces kontynuuje sesję po restarcie/duplikacie roli | Sekrety i poprawność przebiegu | 3 | 4 | 12 wysokie | Epoch, fencing instance_id, odmowa drugiej żywej instancji; rotacja zachowuje instance_id, a stary token wygasa do 60 s | #68/#69/#123 | zaimplementowane; dowód runtime wymagany |
+| S04 | Spoofing | Skradziony poprzedni token pozostaje ważny bez końca albo token jednej roli zostaje przypisany innej | Tożsamość usług | 3 | 5 | 15 wysokie | Osobne current/previous per rola, unikalność całego snapshotu, deadline ≤60 s liczony monotonicznie, natychmiastowe revoke i atomowy reload | #123 + operator | zaimplementowane; odbiór G13 wymagany |
 | T01 | Tampering | Odczyt/mutacja cudzej sesji po poznaniu ID | Sesja, log, K | 5 | 4 | 20 krytyczne | Oddzielny Owner Bearer, hash tokenu, kontrola każdego endpointu, brak publicznej listy/current | Daniel #69 | planowane; blokuje |
 | T02 | Tampering | Dowolny klient podmienia forward lub diagnostykę | X/Y, K i demonstracja | 5 | 4 | 20 krytyczne | Wyłącznie rola Mallory może forward, raport K tylko własnej roli, Owner read-only dla protokołu | #69 | częściowo: walidacja i konflikty są, auth brak; blokuje |
 | T03 | Tampering | Duplikaty lub równoległe żądania nadpisują dobry wynik | Stan sesji | 3 | 3 | 9 średnie | Blokady, porównanie treści i idempotencja istnieją w v1; przenieść per sesja, testy wyścigów | #69/#71 | częściowo |
@@ -61,7 +62,7 @@ Właściciel oznacza obszar realizacji, nie zdalne przypisanie issue.
 | R02 | Repudiation | Użytkownik traktuje completed jako dowód zgodności kluczy | Rzetelność demonstracji | 3 | 2 | 6 średnie | Classic: completed=2 ACK; authenticated: dodatkowo 2 pozytywne weryfikacje podpisu. K nadal jest deklaracją procesów, nie dowodem serwera | Szymon #70/#104 | kontrakt backendu istnieje; komunikat UI otwarty |
 | I01 | Information Disclosure | Globalna sesja i publiczne GET ujawniają dane obcych użytkowników | Wiadomości, diagnostyka | 5 | 4 | 20 krytyczne | Wielosesyjny rejestr + token przy każdym GET, v1 router odcięty, no-store | #69/#70 | planowane; blokuje |
 | I02 | Information Disclosure | Prywatne wykładniki/klucze/tokeny w logach, błędach, APM | Sekrety | 3 | 5 | 15 wysokie | Redakcja nagłówków/body/query, brak traceback do klienta, osobne opt-in K, testy wycieku | #68/#69/#71 + operator | częściowo: wyjątki kontrolowane i prywatne wykładniki lokalne; blokuje |
-| I03 | Information Disclosure | Poświadczenia usług w env dump, obrazie, repo lub współdzielonym pliku | Tokeny ról, TLS | 3 | 5 | 15 wysokie | Oddzielne pliki _FILE, poprawne UID/tryby, bez ARG/ENV w buildzie, rotacja i skan sekretów | Operator + #68/#69 | planowane; blokuje |
+| I03 | Information Disclosure | Poświadczenia usług w env dump, obrazie, repo lub współdzielonym pliku | Tokeny ról, TLS | 3 | 5 | 15 wysokie | Oddzielne pliki _FILE, poprawne UID/tryby, bez ARG/ENV w buildzie, rotacja bez wypisywania sekretu i skan | Operator + #68/#69/#123 | zaimplementowane w kodzie/Compose; skan runtime wymagany |
 | I04 | Information Disclosure | Cache proxy/browser przechowuje token lub diagnostykę | Owner token, K | 3 | 4 | 12 wysokie | no-store API i create; token w headerze, brak tokenów w URL i serwisie analitycznym | #69/#70 + operator | planowane; blokuje |
 | I05 | Information Disclosure | Odczyt pamięci/sekretów innej sesji przez współdzielony obiekt | Wykładniki i K | 4 | 4 | 16 wysokie | Mapy epoch/ID, bez centralnego obiektu z sekretami, cleanup i niemutowalne snapshoty | #68/#69/#71 | planowane wielosesyjnie; blokuje |
 | D01 | Denial of Service | Sesje, used_ids, cache retry lub mapy limiterów rosną bez końca | Pamięć i dostępność | 5 | 4 | 20 krytyczne | Twarde limity każdej kolekcji, TTL monotoniczne, cleanup, admission control i 429/503 | #69/#68 | planowane: v1 used_ids bez limitu; blokuje |
@@ -94,7 +95,7 @@ odpowiedzi transportu, React renderujący tekst, npm lock, CTest i pytest.
 Planowane, nie „dostarczone dokumentem”: Owner Bearer i role service tokens,
 wielosesyjna izolacja, fencing epoch/instance, TTL/cleanup/admission limits,
 pełny rate limiting i kolejki C, TLS produkcyjne, bezpieczne logi operacyjne,
-rotacja poświadczeń, CVE/SBOM i testy izolacji. Non-root, prywatna sieć, read-only
+odbiorcze testy rotacji poświadczeń, CVE/SBOM i testy izolacji. Non-root, prywatna sieć, read-only
 oraz proxy w #73 są konfiguracją do lokalnej walidacji; brak uruchomienia kontenerów
 nie jest dowodem, że runtime hardening działa na VPS.
 

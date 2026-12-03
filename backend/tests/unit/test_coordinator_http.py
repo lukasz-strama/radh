@@ -57,7 +57,8 @@ def test_role_files_are_bounded_validated_and_distinct(tmp_path, monkeypatch):
     token = secrets.token_urlsafe(32)
     filename.write_text(token + "\n")
     monkeypatch.setenv("RADH_ALICE_TOKEN_FILE", str(filename))
-    assert role_credentials() == {"alice": digest(token)}
+    assert role_credentials().current == {"alice": digest(token)}
+    assert role_credentials().previous == {}
     monkeypatch.setenv("RADH_BOB_TOKEN_FILE", str(filename))
     with pytest.raises(ValueError):
         role_credentials()
@@ -65,6 +66,54 @@ def test_role_files_are_bounded_validated_and_distinct(tmp_path, monkeypatch):
     filename.write_text("x" * 129)
     with pytest.raises(ValueError):
         role_credentials()
+
+
+def test_role_token_rotation_grace_and_expiry(tmp_path, monkeypatch):
+    current = tmp_path / "alice"
+    previous = tmp_path / "alice.previous"
+    current.write_text("N" * 43 + "\n")
+    previous.write_text("O" * 43 + " 1060\n")
+    monkeypatch.setenv("RADH_ALICE_TOKEN_FILE", str(current))
+    monkeypatch.setenv("RADH_ALICE_PREVIOUS_TOKEN_FILE", str(previous))
+    clock = Clock()
+    wall = Clock()
+    wall.now = 1000
+    rt = Runtime(clock=clock, wall_clock=wall)
+    assert rt.authenticate_role("N" * 43) == "alice"
+    assert rt.authenticate_role("O" * 43) == "alice"
+    clock.now = 60
+    error("UNAUTHORIZED", rt.authenticate_role, "O" * 43, status=401)
+    assert rt.authenticate_role("N" * 43) == "alice"
+
+
+def test_role_token_reload_is_atomic_and_rejects_grace_over_60_seconds(tmp_path, monkeypatch):
+    current = tmp_path / "alice"
+    previous = tmp_path / "alice.previous"
+    current.write_text("A" * 43 + "\n")
+    previous.write_bytes(b"")
+    monkeypatch.setenv("RADH_ALICE_TOKEN_FILE", str(current))
+    monkeypatch.setenv("RADH_ALICE_PREVIOUS_TOKEN_FILE", str(previous))
+    wall = Clock()
+    wall.now = 1000
+    rt = Runtime(wall_clock=wall)
+    current.write_text("B" * 43 + "\n")
+    previous.write_text("A" * 43 + " 1061\n")
+    with pytest.raises(ValueError):
+        rt.reload_role_credentials()
+    assert rt.authenticate_role("A" * 43) == "alice"
+    error("UNAUTHORIZED", rt.authenticate_role, "B" * 43, status=401)
+
+
+def test_interrupted_rotation_duplicate_for_same_role_is_safe(tmp_path, monkeypatch):
+    current = tmp_path / "alice"
+    previous = tmp_path / "alice.previous"
+    current.write_text("A" * 43 + "\n")
+    previous.write_text("A" * 43 + " 1060\n")
+    monkeypatch.setenv("RADH_ALICE_TOKEN_FILE", str(current))
+    monkeypatch.setenv("RADH_ALICE_PREVIOUS_TOKEN_FILE", str(previous))
+    snapshot = role_credentials(wall_clock=lambda: 1000)
+    assert snapshot.current == {"alice": digest("A" * 43)}
+    assert snapshot.previous == {}
 
 
 def test_create_rate_applies_to_retry_and_bucket_storage_is_bounded():
@@ -203,6 +252,7 @@ def test_openapi_matches_v2_and_preserves_legacy_routes_by_default():
     ("max_sessions", 0), ("session_created_ttl_seconds", -1),
     ("max_request_bytes", 4097), ("max_events", 33), ("max_events", 1),
     ("max_running_sessions", 129), ("max_crypto_waiters", True),
+    ("role_token_grace_seconds", 61),
 ])
 def test_invalid_configuration_is_rejected(name, value):
     with pytest.raises(ValueError):
