@@ -2,8 +2,9 @@
 
 Ta instrukcja domyka konfigurację G18/G19, ale nie zastępuje odbioru na VM.
 Monitoring jest bezpłatny i nie wysyła danych do zewnętrznej usługi. Prometheus,
-Alertmanager, odbiornik alarmów i serwer snapshotu działają wyłącznie w sieci
-Docker `monitoring` z `internal: true`; żaden z nich nie publikuje portu hosta.
+Alertmanager, odbiornik alarmów i serwer snapshotu należą do prywatnej sieci Docker
+`monitoring` z `internal: true`. Prometheus należy też do sieci `services`.
+Żadna z tych czterech usług nie publikuje portu hosta.
 Publiczny Nginx blokuje `/internal/`, więc klient nie odczyta metryk backendu.
 
 ```text
@@ -14,8 +15,10 @@ host timer ─> metrics.prom ─> ops-metrics ┘
 
 Backend publikuje wyłącznie agregaty: klasy tras, klasy statusów, stałe stany
 sesji oraz role. Nie ma etykiet `session_id`, tokenu, Idempotency-Key ani IP.
-Hostowy kolektor uruchamia tylko stałe polecenia `docker compose ps`,
-`docker stats` i `openssl x509`. Atomowo zapisuje plik `0640 root:10001`.
+Hostowy kolektor używa `docker ps` z etykietą projektu, wybranych pól
+`docker inspect`, `docker stats` i `openssl x509`. Atomowo zapisuje plik
+`0640 root:10001`. Katalog `2750 root:10001` zapewnia dziedziczenie grupy
+bez dodawania grupy do systemu ani przyznawania capability procesowi kolektora.
 Kontenery dostają wyłącznie jego read-only bind; nie montują `docker.sock`,
 `/proc`, katalogu Dockera ani prywatnych plików TLS.
 
@@ -26,7 +29,8 @@ zmień `RADH_REPOSITORY` w kopii jednostki i odpowiednio przejrzyj
 `ProtectHome`; nie wyłączaj sandboxingu bez oceny ryzyka.
 
 ```sh
-sudo install -d -o root -g 10001 -m 0750 /var/lib/radh-monitoring
+sudo install -d -o root -g 10001 -m 2750 /var/lib/radh-monitoring
+sudo chmod 2750 /var/lib/radh-monitoring
 sudo install -d -o root -g systemd-journal -m 2755 /var/log/journal
 sudo install -D -o root -g root -m 0644 deploy/journald-radh.conf \
   /etc/systemd/journald.conf.d/radh-retention.conf
@@ -146,3 +150,7 @@ logów do publicznego issue. Token roli rotuje zgodnie z osobną instrukcją, je
 istnieje podejrzenie wycieku. Monitoring jest pojedynczym stosem na tej samej VM;
 awaria całego hosta wymaga zewnętrznego nadzoru operatora i pozostaje ograniczeniem.
 Nie deklarować publicznego GO bez wypełnionego pakietu QA i release gate.
+
+## Odbiór razem z wydaniem
+
+[Skrypty operatorskie](../../deploy/acceptance/README.md) automatyzują przygotowanie hosta, wdrożenie, cele Prometheusa i kontrolowane alarmy. Prometheus korzysta z sieci `monitoring` i `services`, żeby odczytać prywatne metryki backendu.

@@ -1,6 +1,6 @@
 # Ta sama dystrybucja i wersja Pythona w builderze i runtime (zgodność libc).
-ARG PYTHON_IMAGE=python:3.12.16-slim-bookworm
-FROM ${PYTHON_IMAGE} AS builder
+FROM python:3.12.16-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS python-base
+FROM python-base AS builder
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake \
     && rm -rf /var/lib/apt/lists/*
@@ -11,7 +11,14 @@ RUN cmake -S crypto-core -B out -DCMAKE_BUILD_TYPE=Release \
 COPY deploy/requirements.lock /build/requirements.lock
 RUN pip install --no-cache-dir --prefix=/install -r requirements.lock
 
-FROM ${PYTHON_IMAGE} AS runtime
+FROM python-base AS runtime
+ARG RADH_VERSION=local
+ARG RADH_REVISION=unknown
+ARG RADH_CREATED=unknown
+LABEL org.opencontainers.image.version=${RADH_VERSION} \
+      org.opencontainers.image.revision=${RADH_REVISION} \
+      org.opencontainers.image.created=${RADH_CREATED} \
+      io.radh.image.variant=runtime
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
     RADH_CRYPTO_CORE_LIBRARY=/opt/radh/lib/libradh_crypto_core.so \
     RADH_COORDINATOR_URL=http://backend:8000 RADH_DIAGNOSTICS=0

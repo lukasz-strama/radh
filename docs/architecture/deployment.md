@@ -264,3 +264,7 @@ Telefon wchodzi pod http://IP_KOMPUTERA:PORT, komputer może korzystać z localh
 Różne urządzenia mają niezależne sessionStorage i sesje. Zmiana/reset jednego
 nie powinna zmieniać drugiego. Demo w HTTP w zaufanej LAN nie jest publicznym
 wdrożeniem ani spełnieniem gate TLS; nie konfigurować przekierowania routera.
+
+## Wariant stagingu z monitoringiem
+
+Opcjonalny wariant dodaje cztery usługi na prywatnej sieci monitoringowej. Audyt i rollback wersji są opisane w [procedurze wdrożeń](release-operations.md).

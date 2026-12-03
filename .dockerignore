@@ -25,3 +25,6 @@ frontend/dist/**
 
 .local/secrets/**
 .local/tls/**
+.local/releases/**
+
+.local/evidence/**

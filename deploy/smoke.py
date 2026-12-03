@@ -9,6 +9,7 @@ import socket
 import ssl
 import time
 from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -17,6 +18,8 @@ from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Requ
 STAGING_NETWORKS = tuple(ipaddress.IPv4Network(cidr) for cidr in (
     '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16',
 ))
+SESSIONS = '/api/v2/dh/sessions'
+DH_ROLES = {'alice', 'bob'}
 
 
 class SmokeError(Exception):
@@ -149,8 +152,153 @@ def main() -> None:
     parser.add_argument('--staging-ip', help='Prywatny IPv4 VM stagingowej.')
     parser.add_argument('--diagnostics', action='store_true')
     args = parser.parse_args()
-    client = Client(args.url, args.ca_file, args.staging_ip)
-    root = '/api/v2/dh/sessions'
+    run_smoke(Client(args.url, args.ca_file, args.staging_ip), args.diagnostics)
+
+
+def create_session(client, epoch, mode, scenario='classic', prime=23, generator=5):
+    _, result, _ = client.request('POST', SESSIONS, key=secrets.token_urlsafe(32),
+                                  epoch=epoch, expected=(201,), body={
+                                      'prime': prime, 'generator': generator, 'mode': mode,
+                                      'scenario': scenario, 'diagnostics_enabled': True,
+                                  })
+    sid, token = result['session']['session_id'], result['session_token']
+    check(bool(re.fullmatch('[0-9a-f]{32}', sid)) and bool(re.fullmatch('[A-Za-z0-9_-]{43}', token)),
+          'Format poświadczenia sesji.')
+    return SESSIONS + '/' + sid, token
+
+
+def verify_rsa(client):
+    path = '/api/v1/rsa/demo/'
+    _, key, _ = client.request('POST', path+'keygen', body={'p':61,'q':53,'e':17})
+    check(key == {'n':3233,'e':17,'d':2753,'phi':3120}, 'RSA keygen.')
+    public = {'public_exponent':17,'modulus':3233}
+    private = {'private_exponent':2753,'modulus':3233}
+    _, cipher, _ = client.request('POST', path+'encrypt', body=dict(public, message=65))
+    check(cipher == {'ciphertext':2790}, 'RSA encrypt.')
+    _, numeric, _ = client.request('POST', path+'decrypt', body=dict(private, ciphertext=2790))
+    check(numeric == {'message':65}, 'RSA decrypt.')
+    for plaintext in ('RADH smoke', 'Zażółć gęślą jaźń'):
+        _, encrypted, _ = client.request('POST', path+'text/encrypt', body=dict(public, text=plaintext))
+        ciphertexts = encrypted['ciphertexts']
+        check(ciphertexts == [pow(byte, 17, 3233) for byte in plaintext.encode('utf-8')],
+              'RSA szyfrowanie bajtów UTF-8.')
+        _, recovered, _ = client.request('POST', path+'text/decrypt',
+                                         body=dict(private, ciphertexts=ciphertexts))
+        check(recovered == {'text': plaintext}, 'RSA odszyfrowanie tekstu UTF-8.')
+    print('RSA liczbowy, ASCII i UTF-8: OK')
+
+
+def transcript_hash(view, signer, public, keys):
+    # Niezależny wzorzec testowy według backend/AUTHENTICATED_DH.md.
+    fields = {
+        'session_id': view['session_id'], 'backend_epoch': view['backend_epoch'],
+        'signer': signer, 'prime': view['prime'], 'generator': view['generator'],
+        'alice_public': public['alice'], 'bob_public': public['bob'],
+        'alice_rsa_n': keys['alice']['modulus'], 'alice_rsa_e': keys['alice']['public_exponent'],
+        'bob_rsa_n': keys['bob']['modulus'], 'bob_rsa_e': keys['bob']['public_exponent'],
+    }
+    transcript = '\n'.join(['RADH-SIGNED-DH-V1', *(f'{name}={value}' for name, value in fields.items())])
+    return sha256(transcript.encode('ascii')).hexdigest()
+
+
+def check_authenticated(view, changed):
+    auth = view['authentication']
+    keys = {key['owner']: key for key in auth['trusted_keys']}
+    signatures = {sig['signer']: sig for sig in auth['signatures']}
+    reports = auth['verifications']
+    check(len(auth['trusted_keys']) == len(auth['signatures']) == 2
+          and keys.keys() == signatures.keys() == DH_ROLES, 'RSA + DH: klucze i podpisy obu stron.')
+    check(all(record['session_id'] == view['session_id'] and record['backend_epoch'] == view['backend_epoch']
+              for group in (keys.values(), signatures.values(), reports) for record in group),
+          'RSA + DH: izolacja danych uwierzytelnienia.')
+    sent = {message['sender']: message['public_value'] for message in view['messages']}
+    original = {item['original_sender']: item['original_value'] for item in view['interceptions']} or sent
+    expected_hashes = {}
+    for signer, signature in signatures.items():
+        public = dict(sent)
+        public[signer] = original[signer]
+        digest = transcript_hash(view, signer, public, keys)
+        n, e = keys[signer]['modulus'], keys[signer]['public_exponent']
+        check(255 < n <= 2**32-1 and 1 < e < n and 0 <= signature['signature'] < n
+              and signature['transcript_hash'] == digest
+              and pow(signature['signature'], e, n) == int(digest, 16) % n,
+              'RSA + DH: niezależna weryfikacja transkryptu i podpisu.')
+        expected_hashes[signer] = digest
+    verifiers = {report['verifier'] for report in reports}
+    check(bool(reports) and len(reports) == len(verifiers) <= 2 and verifiers <= DH_ROLES,
+          'RSA + DH: role weryfikatorów.')
+    for report in reports:
+        signer, verifier = report['signer'], report['verifier']
+        receiver_view = dict(sent)
+        receiver_view[verifier] = original[verifier]
+        digest = transcript_hash(view, signer, receiver_view, keys)
+        check(signer in DH_ROLES - {verifier} and report['transcript_hash'] == digest
+              and report['published_transcript_hash'] == expected_hashes[signer]
+              and report['verified'] is (not changed)
+              and (digest != expected_hashes[signer]) == changed, 'RSA + DH: wynik weryfikacji.')
+    if changed:
+        check(view['status'] == 'failed' and view['failure_code'] == 'SIGNATURE_VERIFICATION_FAILED'
+              and all(message['status'] != 'processed' for message in view['messages']),
+              'RSA + DH MITM: podmieniony transkrypt został zaakceptowany lub ma zły stan.')
+    else:
+        check(view['status'] == 'completed' and verifiers == DH_ROLES
+              and view['participants'] == {'alice':'verified','bob':'verified'}
+              and len(view['messages']) == 2 and all(msg['status']=='processed' for msg in view['messages']),
+              'RSA + DH: brak dwóch weryfikacji, ACK lub ukończenia.')
+
+
+def signed_exchange(client, epoch, mode, diagnostics):
+    # Pełna grupa zmniejsza szansę przypadkowego braku podmiany.
+    path, token = create_session(client, epoch, mode, 'authenticated', 65537, 3)
+    try:
+        client.request('POST', path+'/start', token=token)
+        deadline = time.monotonic() + 40
+        while True:
+            _, state, _ = client.request('GET', path, token=token)
+            check(state['backend_epoch'] == epoch and state['session_id'] == path.rsplit('/',1)[1]
+                  and state['scenario'] == 'authenticated' and state['mode'] == mode,
+                  'RSA + DH: tożsamość sesji.')
+            if state['status'] in ('completed', 'failed'):
+                break
+            check(state['status'] == 'running' and time.monotonic() < deadline, 'Timeout RSA + DH.')
+            time.sleep(2)
+        interceptions = state['interceptions']
+        check(len(interceptions) == (2 if mode == 'mitm' else 0)
+              and all(item['delivered_value'] is not None for item in interceptions),
+              'RSA + DH: brak doręczenia w przechwyceniu.')
+        changed = any(item['original_value'] != item['delivered_value'] for item in interceptions)
+        check_authenticated(state, changed)
+        deadline = time.monotonic() + 25
+        while True:
+            _, alice_bob, _ = client.request('GET', path+'/diagnostics', token=token)
+            _, mallory, _ = client.request('GET', path+'/diagnostics/mallory', token=token)
+            if changed or not diagnostics:
+                check(all(value is None for value in [*alice_bob.values(), *mallory.values()]),
+                      'RSA + DH: ujawniono K w sesji odrzuconej albo bez opt-in.')
+                break
+            if all(value is not None for value in alice_bob.values()):
+                check(alice_bob['alice'] == alice_bob['bob'], 'RSA + DH: niezgodne K.')
+                break
+            check(time.monotonic() < deadline, 'RSA + DH: brak diagnostyki z opt-in.')
+            time.sleep(2)
+        return changed
+    finally:
+        client.request('DELETE', path, token=token, expected=(204,404,410))
+
+
+def verify_signed(client, epoch, diagnostics):
+    signed_exchange(client, epoch, 'normal', diagnostics)
+    print('RSA + DH normal, podpisy i ACK obu stron: OK')
+    for attempt in range(1, 4):
+        if signed_exchange(client, epoch, 'mitm', diagnostics):
+            print(f'RSA + DH MITM, faktyczna podmiana odrzucona bez K (próba {attempt}): OK')
+            return
+        print(f'RSA + DH MITM, próba {attempt}/3 bez zmiany wartości publicznych.')
+    raise SmokeError('RSA + DH MITM: brak rzeczywistej podmiany po trzech próbach.')
+
+
+def run_smoke(client, diagnostics=False):
+    root = SESSIONS
     probe = root + '/' + 'a' * 32
     for method, path, status in [
         ('GET','/internal',403), ('GET','/internal/health/ready',403),
@@ -165,12 +313,7 @@ def main() -> None:
     ]:
         client.request(method, path, expected=(status,))
     print('Allowlista proxy: OK')
-    _, key, _ = client.request('POST','/api/v1/rsa/demo/keygen',body={'p':61,'q':53,'e':17})
-    check(key == {'n':3233,'e':17,'d':2753,'phi':3120}, 'RSA keygen.')
-    _, cipher, _ = client.request('POST','/api/v1/rsa/demo/encrypt',body={
-        'message':65,'public_exponent':17,'modulus':3233})
-    check(cipher == {'ciphertext':2790}, 'RSA encrypt.')
-    print('RSA/keygen: OK')
+    verify_rsa(client)
     deadline = time.monotonic()+40
     while True:
         _, presence, headers = client.request('GET','/api/v2/dh/nodes')
@@ -241,11 +384,11 @@ def main() -> None:
                 _, diag, _ = client.request('GET',path+'/diagnostics',token=token)
                 _, mallory, _ = client.request('GET',path+'/diagnostics/mallory',token=token)
                 values = list(diag.values()) + (list(mallory.values()) if index else [])
-                if not args.diagnostics or all(v is not None for v in values):
+                if not diagnostics or all(v is not None for v in values):
                     break
                 check(time.monotonic()<deadline,'Brak diagnostyki w oknie raportowania.')
                 time.sleep(2)
-            if args.diagnostics:
+            if diagnostics:
                 check(all(type(v) is int and 1 <= v < 23 for v in values), 'Zakres diagnostyki.')
                 if not index:
                     check(all(v is None for v in mallory.values()), 'Mallory w sesji normal.')
@@ -275,6 +418,7 @@ def main() -> None:
         if cleanup_failed:
             raise SmokeError('Nie udało się posprzątać wszystkich własnych sesji; zadziała TTL.')
     print('Cleanup własnych sesji: OK')
+    verify_signed(client, epoch, diagnostics)
 
 
 if __name__ == '__main__':

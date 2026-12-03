@@ -4,10 +4,11 @@ import json
 import os
 from pathlib import Path
 import stat
+import subprocess
 
 import pytest
 
-from deploy import alert_receiver, audit_logs, collect_ops_metrics as collector
+from deploy import alert_receiver, audit_logs, collect_ops_metrics as collector, verify_runtime
 
 
 def test_alert_receiver_drops_annotations_and_unapproved_labels():
@@ -36,6 +37,25 @@ def test_audit_rejects_canary_or_role_token_in_logs():
         audit_logs.audit(b"prefix forbidden suffix", [b"forbidden"])
 
 
+def test_collector_reports_failed_tool_without_forwarding_stderr(tmp_path, monkeypatch):
+    def fail(args, **_kwargs):
+        raise subprocess.CalledProcessError(9, args, stderr="syntetyczna wartość poufna")
+
+    monkeypatch.setattr(collector.subprocess, "run", fail)
+    with pytest.raises(collector.CollectionError, match=r"^Docker stats zwrócił kod 9\.$"):
+        collector._run(["docker", "stats"], tmp_path)
+
+
+def test_runtime_command_timeout_is_controlled(monkeypatch):
+    def blocked(args, *, timeout, **_kwargs):
+        assert timeout == 8
+        raise subprocess.TimeoutExpired(args, timeout)
+
+    monkeypatch.setattr(verify_runtime.subprocess, "run", blocked)
+    with pytest.raises(verify_runtime.OpsError, match="Odczyt API przekroczyło limit czasu"):
+        verify_runtime.command(["docker", "exec"], label="Odczyt API", timeout=8)
+
+
 def test_host_metrics_have_only_fixed_labels(tmp_path, monkeypatch):
     proc = tmp_path / "proc"
     proc.mkdir()
@@ -50,16 +70,42 @@ def test_host_metrics_have_only_fixed_labels(tmp_path, monkeypatch):
     assert "/" not in output and "127.0.0.1" not in output
 
 
-def test_atomic_metrics_file_is_protected(tmp_path):
+def test_atomic_metrics_file_is_protected(tmp_path, monkeypatch):
     directory = tmp_path / "metrics"
-    directory.mkdir(mode=0o750)
+    directory.mkdir()
+    directory.chmod(0o2750)
     path = directory / "metrics.prom"
+    content = "# HELP metric Chwilowe użycie pamięci.\nmetric 1\n"
+
+    def forbidden(*_args):
+        pytest.fail("Kolektor nie potrzebuje CAP_CHOWN przy odziedziczonej grupie.")
+
+    monkeypatch.setattr(collector.os, "fchown", forbidden)
     collector.publish(
-        path, "metric 1\n", uid=os.getuid(), gid=os.getgid(),
+        path, content, uid=os.getuid(), gid=os.getgid(),
         directory_uid=os.getuid(), directory_gid=os.getgid(),
     )
-    assert path.read_text(encoding="ascii") == "metric 1\n"
+    assert path.read_bytes() == content.encode("utf-8")
     assert stat.S_IMODE(path.stat().st_mode) == 0o640
+
+
+def test_container_metrics_use_project_label_and_selected_inspect_fields(tmp_path, monkeypatch):
+    seen = []
+
+    def run(argv, _repository):
+        seen.append(argv)
+        if argv[1] == "ps":
+            return "container-id\n"
+        if argv[1] == "inspect":
+            return '{"Name":"/radh-staging-backend-1","Service":"backend","State":"running","Health":"healthy"}'
+        return '{"Name":"radh-staging-backend-1","CPUPerc":"12.5%","MemUsage":"1MiB / 512MiB"}'
+
+    monkeypatch.setattr(collector, "_run", run)
+    metrics = collector.compose_metrics(tmp_path)
+    assert seen[0] == ["docker", "ps", "-aq", "--filter", "label=com.docker.compose.project=radh-staging"]
+    assert "com.docker.compose.service" in seen[1][3] and ".Config.Env" not in seen[1][3]
+    assert seen[2][-1] == "radh-staging-backend-1"
+    assert 'radh_container_cpu_ratio{service="backend"} 0.125' in metrics
 
 
 def test_monitoring_configuration_is_private_and_retained_for_at_most_seven_days():
@@ -68,11 +114,14 @@ def test_monitoring_configuration_is_private_and_retained_for_at_most_seven_days
     prometheus = (root / "deploy/monitoring/prometheus.yml").read_text(encoding="utf-8")
     alerts = (root / "deploy/monitoring/alerts.yml").read_text(encoding="utf-8")
     journal = (root / "deploy/journald-radh.conf").read_text(encoding="utf-8")
+    collector_unit = (root / "deploy/systemd/radh-monitoring-metrics.service").read_text(encoding="utf-8")
     assert "ports:" not in compose
     assert "docker.sock" not in compose and "/proc" not in compose
     assert "--storage.tsdb.retention.time=7d" in compose
     assert "--data.retention=168h" in compose
     assert "MaxRetentionSec=7day" in journal
+    assert "SupplementaryGroups=" not in collector_unit
+    assert "\nCapabilityBoundingSet=\n" in collector_unit
     assert "/internal/health/metrics" in prometheus
     assert "1209600" in alerts
     for forbidden in ("session_id", "token", "client_ip", "idempotency"):

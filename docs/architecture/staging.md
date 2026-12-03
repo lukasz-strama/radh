@@ -62,6 +62,14 @@ zamierzone połączenie, sprawdź reguły i liczniki obu zapór.
 [Docker i firewall](https://docs.docker.com/engine/network/packet-filtering-firewalls/) ·
 [Kolejność haków Netfilter](https://wiki.nftables.org/wiki-nftables/index.php/Netfilter_hooks)
 
+Smoke uruchamiany na samej VM łączy się z jej adresem stagingowym. Odpowiedź
+od kontenera przechodzi przez most Dockera i przed odwróceniem NAT nadal ma
+adres VM jako cel. Reguła przed blokadą innych interfejsów dopuszcza wyłącznie
+kierunek odpowiedzi w ustanowionym połączeniu po DNAT, którego pierwotny adres
+źródłowy i docelowy to adres VM, a port docelowy to TCP 80 lub 443. Przy
+aktualizacji istniejącego pliku zachowaj lokalne wartości interfejsu, adresów
+i ewentualną regułę SSH. Porównaj pliki i dodaj regułę przed pierwszym `drop`.
+
 ```sh
 sudo install -m 0600 deploy/staging-firewall.nft.example /etc/radh-staging.nft
 sudoedit /etc/radh-staging.nft
@@ -108,6 +116,10 @@ pozostaw na lokalnym gnieździe Unix. Na VM nie konfiguruj listenerów TCP
 2375/2376 ani montowania gniazda do usług RADH.
 
 ## CA, zaufanie i start usług
+
+Zestawy przeznaczone do odbioru stagingowego uruchamiaj zgodnie z
+[procedurą budowania, aktualizacji i rollbacku](release-operations.md).
+Poniższy start bez manifestu służy do pierwszej kontroli konfiguracji VM.
 
 ```sh
 cp -n .env.staging.example .env.staging
@@ -226,8 +238,8 @@ testu starego TLS i pozwala wysłać ClientHello. Lokalny błąd klienta
 bez próby negocjacji wymaga powtórzenia z klienta obsługującego daną wersję.
 Test `inna.test` ma zostać odrzucony z powodu niezgodności hostname.
 
-Na VM lub innym kontrolowanym kliencie z checkoutem RADH uruchom istniejący
-smoke RSA i classic DH. Domyślna konfiguracja węzłów ma
+Na VM lub innym kontrolowanym kliencie z checkoutem RADH uruchom
+smoke RSA oraz klasycznego i uwierzytelnionego DH. Domyślna konfiguracja węzłów ma
 `RADH_DIAGNOSTICS=0`. Opcję `--diagnostics` użyj po jawnym opt-in węzłów.
 Smoke przypina prywatny IPv4, używa `radh.test` w SNI i weryfikuje zaufanie
 tylko do podanego CA.
@@ -316,3 +328,7 @@ firewalla. Ponowne uruchomienie może użyć tych samych plików. Staging
 dostarcza dowody lokalne. Niezależny odbiór #127/#128 oraz osobny odbiór
 publicznej infrastruktury wymagają własnych wyników. Publiczna beta
 pozostaje **NO-GO**.
+
+## Odbiór pełnego stagingu
+
+Wariant z monitoringiem i rotacją używa dziewięciu usług. Użyj [etapów odbioru VM](../../deploy/acceptance/README.md).

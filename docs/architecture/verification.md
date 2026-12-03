@@ -1,5 +1,90 @@
 # Weryfikacja wdrożenia RADH
 
+## PR #139 po integracji rotacji i monitoringu
+
+Baza integracji `163d34f` zawiera PR #136, #137 i #138. Wyniki poniżej
+dotyczą zaktualizowanego brancha. Próby VM z wcześniejszego SHA opisano osobno.
+
+| Kontrola | Wynik |
+| --- | --- |
+| Znormalizowany model stagingu | PASS. Wariant podstawowy 5 usług/2 obrazy, wariant monitoringowy 9 usług/4 obrazy. Walidacja Compose local i LAN także przeszła. |
+| Testy wdrożeniowe, bezpieczeństwa i metryk | PASS, 73 testy. |
+| Smoke RSA/DH i rotacja tokenów na rzeczywistych procesach przez loopback | PASS, 2 testy. |
+| Indeksy Docker Hub Prometheus i Alertmanager dla amd64/arm64 | PASS. Porównano SHA-256 treści indeksów z nagłówkiem rejestru. |
+| Składnia skryptu Bash i `git diff --check` | PASS. ShellCheck niedostępny. |
+| Build, audyt 9 usług, eksport/import, A → B → A i alarmy na aktualnym SHA | NOT RUN. Socket Dockera na hoście niedostępny. Na VM pozostawiono bieżące wdrożenie do czasu decyzji operatora. |
+| SBOM, skany HIGH/CRITICAL oraz triage | NOT RUN na aktualnym SHA. |
+
+[Etapy odbioru VM i pakiet raportów](../../deploy/acceptance/README.md)
+przygotowują dowody dla G16, G20 i G23 oraz próby integracyjne G10, G13, G14,
+G18 i G19. Niezależny odbiór #127/#128 i publiczny status NO-GO pozostają aktualne.
+
+## Utwardzenie, obrazy i rollback — #120
+
+Weryfikacja z 2026-12-03 na Fedorze 44 x86_64, Python 3.14.10, Compose
+5.6.0. Testowano zmiany na gałęzi `chore/120-deployment-hardening`, na bazie
+`d4aed8b1cd75995d2d6de392126a5cde271b87cd`.
+
+| Kontrola | Wynik |
+| --- | --- |
+| Digesty baz Python, Node i Nginx | PASS. Indeksy Docker Hub zbadane po treści i nagłówku rejestru dla `amd64` oraz `arm64`. |
+| Model Compose lokalny, LAN i staging | PASS. Sprawdzono składnię i znormalizowany model stagingu pod kątem polityki przed uruchomieniem. |
+| Pytest narzędzi deploy, RSA liczbowego i tekstowego, transkryptów oraz węzłów uwierzytelnionych | PASS. 197 testów, z dostępem do tymczasowych socketów loopback. Pierwsza próba w sandboxie zgłosiła 89 błędów setupu socketów. |
+| Nowy smoke RSA i uwierzytelnionego DH oraz utrata sesji po restarcie | PASS. Dwa testy na rzeczywistym backendzie i węzłach przez HTTP loopback. Próba w sandboxie zgłosiła błąd setupu socketu. |
+| Frontend, w tym reakcja na zmianę epoki | PASS. 49 testów Vitest z `dhApi.unit.test.tsx` i `releaseGate.test.tsx`. |
+| Kompilacja CryptoCore i CTest | PASS. 2/2 testy CTest. |
+| `git diff --check` oraz składnia skryptów deploy | PASS. |
+| Build obrazów, pełny smoke przez Nginx/HTTPS i raport faktycznych kontenerów G16 na VM | PASS dla `rc-a`. Szczegóły próby poniżej. |
+| SBOM i skany aktualnych obrazów z triage (G20) | NOT RUN. Brak lokalnego dostępu do Dockera i Trivy. |
+| Eksport rzeczywistej pary `rc-a` | PASS po poprawieniu walidacji image ID dla containerd. Na VM zapisano archiwum obu obrazów i SHA-256. |
+| Import rzeczywistej pary `rc-a` do lokalnego Dockera na VM | PASS. Sprawdzono SHA-256 archiwum i zgodność identyfikatorów obu obrazów po imporcie w tym samym daemonie. |
+| Aktualizacja i rollback A → B → A (G23) | PASS w próbie operatorskiej na VM. Zestaw B miał dwa odrębne obrazy z plikami kontrolnymi. Przywrócono dokładne image ID `rc-a`, pełny smoke przeszedł, a pliki kontrolne B zniknęły z obu obrazów. |
+| Utrata sesji (G23) | PASS dla API. Po zmianie epoki stare poświadczenie odrzucono, a smoke utworzył nowe sesje. Krok w przeglądarce wykonał operator po rollbacku. |
+
+Na VM Fedora Server 45 operator zbudował i wdrożył `rc-a` z commita
+`2af11bfa2f32657ce0134175a7c931c39a4d2b83`. Pięć usług osiągnęło `healthy`.
+Audyt odczytał rzeczywisty `docker inspect` i potwierdził tożsamość obrazów
+oraz wymagane zabezpieczenia.
+Pierwszy smoke zakończył się timeoutem z samej VM, podczas gdy klient na hoście
+otrzymywał 200 z `/healthz`. Po dopuszczeniu odpowiedzi DNAT dla połączeń
+zainicjowanych przez VM do własnego proxy ponowne wdrożenie tej pary przeszło
+z zaufanym CA. Klient na hoście nadal otrzymuje 200 dla `/healthz`, 403 dla
+`/internal` i 308 dla HTTP.
+
+Smoke potwierdził zmianę epoki i odrzucenie starego poświadczenia sesji,
+allowlistę proxy, RSA liczbowe, ASCII i UTF-8, klasyczne DH normal i MITM
+z dwoma zaobserwowanymi stanami `running`, izolację, idempotencję i cleanup.
+Uwierzytelniony DH normal zakończył się dwoma poprawnymi podpisami i ACK.
+Uwierzytelniony MITM odrzucił faktyczną podmianę bez ujawnienia K w pierwszej
+próbie. Zapisano lokalne potwierdzenie `rc-a.verified.json`.
+
+Pierwszy eksport porównywał lokalne image ID wyłącznie ze skrótami konfiguracji
+w tarze. Na Dockerze z magazynem containerd trzeba uwzględnić skrót manifestu
+lub indeksu OCI. Walidacja obsługuje oba formaty i sprawdza zgodność danych
+Docker i OCI dla platformy wydania. Przeszło 45 testów jednostkowych wdrożenia,
+w tym przypadki archiwum z indeksem, manifestem i sprzecznymi danymi.
+Powtórzony eksport z poprawką zapisał na VM `rc-a.tar` (74 MiB),
+`rc-a.tar.sha256`, manifest i potwierdzenie weryfikacji. Przebieg nie
+odtwarzał usług.
+
+Pierwsza próba aktualizacji zatrzymała się na porównaniu odcisków Compose.
+Przyczyną był tag interpolowany także w sekcjach szablonów `x-*` zwracanych
+przez Compose. Porównanie pomija szablony i nadal sprawdza rozwinięte
+ustawienia usług. Zachowano możliwość weryfikacji wcześniejszych manifestów.
+Po tej poprawce przeszło 46 testów jednostkowych wdrożenia. Podczas rollbacku
+na VM potwierdzono ponowną zmianę epoki i odrzucenie poświadczenia sprzed
+restartu backendu.
+
+Manifesty i raporty etapów znajdują się na VM w `.local/releases/`.
+Zbiorczy raport operatorski zapisano na VM pod `/tmp/radh120-evidence.json`.
+Dostęp do tego pliku z hosta przez QEMU Guest Agent został odrzucony.
+
+[Instrukcja odbioru operatorskiego, polecenia i dowody dla QA](release-operations.md)
+zawiera sposób zapisania manifestów, wyników `docker inspect`, raportów
+smoke, wyników skanowania i potwierdzenia przywrócenia dokładnych image ID.
+Testy danych kontrolnych audytora nie stanowią dowodu rzeczywistego G16.
+Ostateczny odbiór G16, G20 i G23 należy do QA i operatora.
+
 ## Staging HTTPS — #119
 
 Próby wykonano 2026-12-01. Testy lokalne uruchomiono na Fedora 44
