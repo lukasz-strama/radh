@@ -11,6 +11,10 @@ ROLES = ('alice', 'bob', 'mallory')
 SELINUX_ENFORCE = Path('/sys/fs/selinux/enforce')
 
 
+def secret_paths(directory: Path):
+    return tuple(directory / name for role in ROLES for name in (role, role + '.previous'))
+
+
 def label_secrets(directory: Path) -> None:
     """Nadaj współdzielony kontekst tylko plikom sekretów, bez zmiany ich treści."""
     if not SELINUX_ENFORCE.is_file():
@@ -20,7 +24,7 @@ def label_secrets(directory: Path) -> None:
     try:
         subprocess.run(
             ['chcon', '--type=container_file_t', '--range=s0', '--',
-             *(str(directory / role) for role in ROLES)],
+             *(str(path) for path in secret_paths(directory))],
             check=True, capture_output=True,
         )
     except (OSError, subprocess.CalledProcessError):
@@ -42,16 +46,29 @@ def initialize(directory: Path) -> None:
         path = directory / role
         if path.is_symlink():
             raise ValueError('Plik sekretu nie może być dowiązaniem.')
-        if not path.exists():
-            continue
-        info = path.stat()
-        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
-                or (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode)) != (10001, 10001, 0o400)):
-            raise ValueError('Istniejący sekret wymaga właściciela 10001:10001 i trybu 0400.')
-        raw = path.read_bytes()
-        if len(raw) > 128 or not re.fullmatch(rb'[A-Za-z0-9_-]{43}\n?', raw) or raw.strip() in tokens:
-            raise ValueError('Niepoprawne lub współdzielone poświadczenia; nie zmieniono istniejących plików.')
-        tokens.add(raw.strip())
+        if path.exists():
+            info = path.stat()
+            if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                    or (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode)) != (10001, 10001, 0o400)):
+                raise ValueError('Istniejący sekret wymaga właściciela 10001:10001 i trybu 0400.')
+            raw = path.read_bytes()
+            if len(raw) > 128 or not re.fullmatch(rb'[A-Za-z0-9_-]{43}\n?', raw) or raw.strip() in tokens:
+                raise ValueError('Niepoprawne lub współdzielone poświadczenia; nie zmieniono istniejących plików.')
+            tokens.add(raw.strip())
+        previous = directory / (role + '.previous')
+        if previous.is_symlink():
+            raise ValueError('Plik poprzedniego sekretu nie może być dowiązaniem.')
+        if previous.exists():
+            info = previous.stat()
+            if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                    or (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode)) != (10001, 10001, 0o400)):
+                raise ValueError('Poprzedni sekret wymaga właściciela 10001:10001 i trybu 0400.')
+            raw_previous = previous.read_bytes()
+            if (len(raw_previous) > 128
+                    or (raw_previous and re.fullmatch(
+                        rb'[A-Za-z0-9_-]{43} [0-9]{1,12}\n?', raw_previous
+                    ) is None)):
+                raise ValueError('Niepoprawne poprzednie poświadczenie roli.')
     for role in ROLES:
         path = directory / role
         if path.exists():
@@ -66,6 +83,14 @@ def initialize(directory: Path) -> None:
             os.fchmod(stream.fileno(), 0o400)
             stream.write(token + b'\n')
         tokens.add(token)
+    for role in ROLES:
+        path = directory / (role + '.previous')
+        if path.exists():
+            continue
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o400)
+        with os.fdopen(fd, 'wb') as stream:
+            os.fchown(stream.fileno(), 10001, 10001)
+            os.fchmod(stream.fileno(), 0o400)
     # Także przy ponownej inicjalizacji: napraw etykiety bez regeneracji tokenów.
     label_secrets(directory)
 

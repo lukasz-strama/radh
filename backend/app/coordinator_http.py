@@ -6,14 +6,19 @@ import ipaddress
 import logging
 import os
 import re
+import signal
+import time
 from contextlib import asynccontextmanager, nullcontext, suppress
+from dataclasses import dataclass
 from pathlib import Path
+from threading import RLock
 
 from fastapi import Request
 from starlette.responses import JSONResponse
 
 from .coordinator import Coordinator, ROLES, digest
 from .coordinator_limits import CoordinatorError, CryptoAdmission, RateLimiter, Settings, reject
+from .metrics import RequestMetrics
 
 logger = logging.getLogger(__name__)
 
@@ -51,34 +56,96 @@ def legacy_api_enabled():
     return value == "true"
 
 
-def role_credentials():
-    hashes = {}
+@dataclass(frozen=True)
+class RoleCredentials:
+    current: dict[str, bytes]
+    previous: dict[str, tuple[bytes, float]]
+
+
+def _read_token(filename: str) -> str:
+    try:
+        with Path(filename).open("rb") as stream:
+            raw = stream.read(129)
+        token = raw.decode("ascii").strip()
+        if len(raw) > 128 or re.fullmatch(r"[A-Za-z0-9_-]{43}", token) is None:
+            raise ValueError()
+        return token
+    except (OSError, UnicodeError, ValueError):
+        raise ValueError("Niepoprawny plik poświadczenia roli.") from None
+
+
+def _read_previous_token(filename: str, wall_clock, max_grace: int):
+    try:
+        with Path(filename).open("rb") as stream:
+            raw = stream.read(129)
+        if not raw:
+            return None
+        match = re.fullmatch(rb"([A-Za-z0-9_-]{43}) ([0-9]{1,12})\n?", raw)
+        if match is None:
+            raise ValueError()
+        token = match[1].decode("ascii")
+        remaining = int(match[2]) - wall_clock()
+        if remaining <= 0:
+            return None
+        if remaining > max_grace:
+            raise ValueError()
+        return token, remaining
+    except (OSError, UnicodeError, ValueError):
+        raise ValueError("Niepoprawny plik poprzedniego poświadczenia roli.") from None
+
+
+def role_credentials(*, max_grace=60, clock=time.monotonic, wall_clock=time.time):
+    current = {}
+    current_tokens = {}
+    previous = {}
+    tokens = set()
     for role in ROLES:
         filename = os.environ.get("RADH_" + role.upper() + "_TOKEN_FILE")
         if filename:
-            try:
-                with Path(filename).open("rb") as stream:
-                    raw = stream.read(129)
-                token = raw.decode("ascii").strip()
-                if len(raw) > 128 or re.fullmatch(r"[A-Za-z0-9_-]{43}", token) is None:
-                    raise ValueError()
-                hashes[role] = digest(token)
-            except (OSError, UnicodeError, ValueError):
-                raise ValueError("Niepoprawny plik poświadczenia roli " + role) from None
-    if len(set(hashes.values())) != len(hashes):
-        raise ValueError("Role wymagają różnych poświadczeń.")
-    return hashes
+            token = _read_token(filename)
+            if token in tokens:
+                raise ValueError("Role wymagają różnych poświadczeń.")
+            tokens.add(token)
+            current_tokens[role] = token
+            current[role] = digest(token)
+        previous_filename = os.environ.get(
+            "RADH_" + role.upper() + "_PREVIOUS_TOKEN_FILE"
+        )
+        if previous_filename:
+            loaded = _read_previous_token(previous_filename, wall_clock, max_grace)
+            if loaded is not None:
+                if role not in current:
+                    raise ValueError("Poprzedni token wymaga bieżącego poświadczenia roli.")
+                token, remaining = loaded
+                # Bezpieczny stan po przerwaniu rotacji między zapisem dwóch
+                # plików: identyczny poprzedni token tej samej roli nic nie dodaje.
+                if token == current_tokens.get(role):
+                    continue
+                if token in tokens:
+                    raise ValueError("Aktywne poświadczenia ról muszą być unikalne.")
+                tokens.add(token)
+                previous[role] = (digest(token), clock() + remaining)
+    return RoleCredentials(current, previous)
 
 
 class Runtime:
-    def __init__(self, settings=None, *, clock=None, role_hashes=None):
+    def __init__(self, settings=None, *, clock=None, wall_clock=None, role_hashes=None):
         self.settings = settings or Settings.from_env()
         self.legacy_api_enabled = legacy_api_enabled()
         clock_args = {} if clock is None else {"clock": clock}
         self.coordinator = Coordinator(self.settings, **clock_args)
         self.limiter = RateLimiter(self.settings, **clock_args)
         self.crypto = CryptoAdmission(self.settings)
-        self.role_hashes = role_credentials() if role_hashes is None else role_hashes
+        self.metrics = RequestMetrics()
+        self._credential_clock = time.monotonic if clock is None else clock
+        self._credential_wall_clock = time.time if wall_clock is None else wall_clock
+        self._credential_lock = RLock()
+        self._credentials_from_files = role_hashes is None
+        self._role_credentials = (
+            self._load_role_credentials()
+            if self._credentials_from_files
+            else RoleCredentials(dict(role_hashes), {})
+        )
         self.origins = frozenset(os.environ.get(
             "RADH_ALLOWED_ORIGINS",
             "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000",
@@ -93,12 +160,43 @@ class Runtime:
 
         return self.crypto.slot()
 
+    @property
+    def role_hashes(self):
+        """Bieżące skróty wyłącznie dla zgodności diagnostyki/testów."""
+
+        with self._credential_lock:
+            return dict(self._role_credentials.current)
+
+    def _load_role_credentials(self):
+        return role_credentials(
+            max_grace=self.settings.role_token_grace_seconds,
+            clock=self._credential_clock,
+            wall_clock=self._credential_wall_clock,
+        )
+
+    def reload_role_credentials(self):
+        """Atomowo przeładuj kompletny zestaw; błąd zachowuje stary snapshot."""
+
+        if not self._credentials_from_files:
+            raise ValueError("Poświadczenia wstrzyknięte nie podlegają przeładowaniu.")
+        loaded = self._load_role_credentials()
+        with self._credential_lock:
+            self._role_credentials = loaded
+
     def authenticate_role(self, token):
         candidate = digest(token)
         role = None
-        for name, expected in self.role_hashes.items():
-            if hmac.compare_digest(candidate, expected):
-                role = name
+        with self._credential_lock:
+            credentials = self._role_credentials
+            now = self._credential_clock()
+            for name in ROLES:
+                expected = credentials.current.get(name)
+                if expected is not None and hmac.compare_digest(candidate, expected):
+                    role = name
+                old = credentials.previous.get(name)
+                if (old is not None and now < old[1]
+                        and hmac.compare_digest(candidate, old[0])):
+                    role = name
         if role is None:
             raise CoordinatorError(401, "UNAUTHORIZED", "Niepoprawny token roli.",
                                    {"WWW-Authenticate": "Bearer"})
@@ -150,6 +248,24 @@ async def lifespan(app):
     runtime = Runtime()
     app.state.runtime = runtime
 
+    loop = asyncio.get_running_loop()
+    hup_installed = False
+
+    def reload_credentials():
+        try:
+            runtime.reload_role_credentials()
+        except (OSError, ValueError):
+            logger.error("Role credential reload rejected; previous snapshot remains active.")
+        else:
+            logger.info("Role credentials reloaded.")
+
+    if hasattr(signal, "SIGHUP"):
+        try:
+            loop.add_signal_handler(signal.SIGHUP, reload_credentials)
+            hup_installed = True
+        except (NotImplementedError, RuntimeError):
+            pass
+
     async def cleanup_loop():
         while True:
             await asyncio.sleep(runtime.settings.cleanup_seconds)
@@ -162,6 +278,8 @@ async def lifespan(app):
         task.cancel()
         with suppress(asyncio.CancelledError):
             await task
+        if hup_installed:
+            loop.remove_signal_handler(signal.SIGHUP)
 
 
 def runtime(request: Request):
@@ -180,6 +298,10 @@ class CoordinatorMiddleware:
             return await self.app(scope, receive, send)
         state = self.app_state() if callable(self.app_state) else self.app_state
         rt = state.runtime
+        method = scope.get("method", "OTHER")
+
+        def observe(status):
+            rt.metrics.observe(method, path, status)
         # Tryb zgodności obejmuje historyczne demo i routery sesji/obecności v1.
         if rt.legacy_api_enabled and (path in LEGACY_V1_PATHS or path.startswith(LEGACY_V1_PREFIXES)):
             return await self.app(scope, receive, send)
@@ -211,6 +333,7 @@ class CoordinatorMiddleware:
             if data and headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
                 reject(415, "UNSUPPORTED_MEDIA_TYPE")
         except CoordinatorError as error:
+            observe(error.status)
             response = JSONResponse(
                 {"error": {"code": error.code, "message": error.message}},
                 status_code=error.status, headers={**error.headers, **response_headers},
@@ -244,18 +367,21 @@ class CoordinatorMiddleware:
             await self.app(scope, replay, bounded_send)
         except Exception:
             logger.error("Unhandled coordinator request error")
+            observe(500)
             response = JSONResponse(
                 {"error": {"code": "INTERNAL_ERROR", "message": "Nieoczekiwany błąd serwera."}},
                 status_code=500, headers=response_headers,
             )
             return await response(scope, receive, send)
         if oversized:
+            observe(503)
             response = JSONResponse(
                 {"error": {"code": "SERVICE_UNAVAILABLE", "message": "Odpowiedź przekracza limit."}},
                 status_code=503, headers={**response_headers, "Retry-After": "5"},
             )
             return await response(scope, receive, send)
         if start is not None:
+            observe(start["status"])
             replaced = {key.lower().encode() for key in response_headers}
             start["headers"] = [(k, v) for k, v in start["headers"] if k.lower() not in replaced]
             start["headers"].extend((k.lower().encode(), v.encode()) for k, v in response_headers.items())

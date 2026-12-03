@@ -11,6 +11,10 @@ dedykowanej VM w sieci prywatnej. Instrukcja zawiera konfigurację firewalla
 przed DNAT, lokalne CA, odnowienie oraz zbieranie dowodów G11 i G12.
 [Instrukcja stagingu](staging.md)
 
+Nakładka #124 dodaje prywatny monitoring, alarmy i siedmiodniową retencję
+bez publikowania paneli ani montowania `docker.sock` do kontenera.
+[Runbook monitoringu](../operations/monitoring.md)
+
 ## Skład i granice zaufania
 
 ```mermaid
@@ -55,8 +59,9 @@ ustawić UID/GID 10001. Nie polegamy na uid/gid/mode w deklaracji Compose secret
 file-based secrets są mountami plików hosta, a ich deklaracja nie naprawia praw.
 Używamy jawnych read-only bindów z create_host_path=false. Brak pliku blokuje
 start zamiast utworzyć pusty katalog. Inicjalizator na hoście z SELinux jawnie
-wywołuje chcon dla trzech plików: typ container_file_t, współdzielony zakres s0.
-Backend i właściwy węzeł czytają ten sam plik, więc nie nadajemy prywatnych
+wywołuje chcon dla sześciu plików bieżących/previous: typ container_file_t,
+współdzielony zakres s0. Backend i właściwy węzeł czytają plik bieżący,
+więc nie nadajemy prywatnych
 kategorii pojedynczego kontenera. Nie zmieniamy praw 0400 ani polityki SELinux.
 
 Uwaga potwierdzona w Compose 5.6: create_host_path=false wybiera Mount API,
@@ -64,7 +69,7 @@ a buildBindOption nie przekazuje relabelowania. Pole selinux:z pozostaje w
 konfiguracji, lecz samo nie gwarantuje etykiety. Źródło:
 [implementacja Compose 5.6](https://github.com/docker/compose/blob/v5.6.0/pkg/compose/create.go).
 Po odtworzeniu etykiet hosta przez restorecon ponownie uruchom inicjalizator;
-chcon nie tworzy trwałej reguły fcontext. Zmiana jest ograniczona do trzech plików,
+chcon nie tworzy trwałej reguły fcontext. Zmiana jest ograniczona do sześciu plików,
 nie do katalogu projektu lub katalogu domowego.
 
 ```sh
@@ -80,12 +85,14 @@ sudo docker compose ps
 
 Katalog .local/secrets ma root:root 0700, każdy plik 10001:10001 0400.
 Tokeny generuje secrets.token_urlsafe(32), trzy niezależne; inicjalizator nie
-nadpisuje istniejących i odrzuca symlinki oraz nieprawidłowe prawa. Katalog jest
+nadpisuje istniejących i odrzuca symlinki oraz nieprawidłowe prawa. Tworzy też
+trzy puste sloty `.previous` dla kontrolowanej rotacji. Katalog jest
 ignorowany przez Git i build context. Nie umieszczać tokenów w .env, ARG, ENV
 obrazu ani argumentach procesu. Backend montuje wszystkie trzy pliki, węzeł
-wyłącznie swój; web nie ma żadnych mountów/zmiennych poświadczeń.
-Zmiana tokenów wymaga kontrolowanego restartu backendu i węzłów (sesje giną).
-Rotacja bez przestoju pozostaje osobną bramką G13, poza #87.
+wyłącznie swój; backend dodatkowo montuje trzy sloty poprzednich tokenów,
+a web nie ma żadnych mountów/zmiennych poświadczeń. Rotację bez restartu,
+z grace do 60 s i natychmiastowym odwołaniem opisuje
+[runbook G13](../security/role-token-rotation.md).
 
 Po starcie sonda każdej usługi runtime weryfikuje UID/GID/0400, możliwość
 odczytu i flagę read-only rzeczywiście zamontowanych plików przez statvfs.
@@ -127,8 +134,9 @@ odbioru runtime, nie są dowiedzione samą konfiguracją.
 Aktualizacja: zbudować obrazy z jednego SHA, wykonać smoke i kontrolowanie
 odtworzyć komplet. Zachować tagi poprzednich runtime/web do rollbacku całego
 zestawu; sesje nie przeżywają wdrożenia. Jeden backend z pamięcią oznacza brak
-skalowania poziomego, HA i trwałości. Monitoring/alerty, TLS/domena, digesty/SBOM,
-skany CVE i poufny kanał zgłoszeń nadal wymagają release gate. Edukacyjne RSA/DH
+skalowania poziomego, HA i trwałości. Monitoring/alerty #124 mają konfigurację,
+ale nadal wymagają odbioru na VM; digesty/SBOM, skany CVE i poufny kanał zgłoszeń
+pozostają w release gate. Edukacyjne RSA/DH
 32-bitowe nie chronią prawdziwych danych.
 
 ## Ograniczenia i historia
@@ -170,9 +178,10 @@ Tokeny ról generuje operator (`secrets.token_urlsafe(32)`), trzy niezależne pl
 z dostępem tylko dla odpowiedniego UID; backend dostaje ich skróty lub prywatne
 pliki konfiguracyjne. Bez ARG/ENV podczas builda, obrazu, frontendu i Git.
 Ścieżki `_FILE` są obsługiwane przez #68/#69 i montowane w lokalnym Compose #87.
-W Sprincie A dopuszczamy wymianę tokenów ról z zatrzymaniem/restartem usług
-oraz fencing; rotacja bez przestoju z maks. 60 s nakładania tokenów to follow-up
-operacyjny obowiązkowy przed publikacją (G13), poza implementacją #68–71.
+#123 dodaje chroniony slot poprzedniego tokenu, deadline do 60 s oraz atomowy
+hot reload backendu i pojedynczej roli przez `SIGHUP`, bez zmiany instance_id.
+Odwołanie może zakończyć grace natychmiast; błęd reloadu zachowuje ostatni
+poprawny snapshot. Odbiór runtime na stagingu nadal jest wymagany przez G13.
 Owner tokeny powstają na serwerze w #69 i są ograniczone do życia sesji.
 Hasło do TLS/ACME, token roli i prywatny wykładnik edukacyjny to różne aktywa.
 
@@ -182,20 +191,16 @@ To górne limity, nie rezerwacje, suma może przewyższać 2 vCPU — wymagany p
 sprawiedliwości pod obciążeniem. Limity backendu sesji/żądania z multi-session
 są konieczne niezależnie od cgroups. Kernel OOM może zabić proces i utracić sesje.
 
-- Monitorować: 5xx/429, p95 latency, CPU/RSS/PID, liczbę sesji i węzłów,
-  rozmiar cache/tombstone, wygaśnięcia, brak heartbeat >10 s, restarty/OOM,
-  ważność TLS i miejsce na logi. Metryki bez etykiet session_id/token/IP.
-- Docelowy prywatny `/internal/metrics` (osobne PBI operacyjne) lub mały hostowy
-  collector; brak Prometheusa nie może oznaczać braku alarmów. Do bety wystarczy
-  chroniony monitoring hosta i syntetyczne sondy. W #73 nie dodano endpointu metrics.
-- Alarmy początkowe: >1% 5xx przez 5 min, p95>2 s przez 5 min, RSS>80% limitu
-  przez 5 min, rola offline>30 s, dysk>80%, certyfikat<14 dni. Dostosować po pomiarze.
-- Logi strukturalne: UTC, request_id wygenerowany/zwalidowany przez serwer,
-  kod operacji/status/latency, pseudonim sesji z okresowo rotowanym kluczem;
-  bez Authorization, Idempotency-Key, body, query, K i wykładników. Retencja
-  docelowo 7 dni, dostęp operatora, kasowanie. Nginx access log w Compose nie
-  zapisuje URI ani adresów IP; błędy proxy mogą zawierać kontekst żądania — przed
-  publikacją przetestować redakcję również error logów i APM.
+- #124 dostarcza prywatny `/internal/health/metrics`, hostowy kolektor i
+  Prometheus/Alertmanager. Etykiety są ograniczone do klas trasy/statusu, stanów,
+  ról i zamkniętej listy usług; nie zawierają session_id, tokenów ani IP.
+- Alarmy obejmują 5xx, rolę/backend/kontener offline, CPU/RAM, miejsce na logi,
+  brak świeżego snapshotu i ważność TLS <14 dni. Progi i procedury odbioru są w
+  [runbooku #124](../operations/monitoring.md).
+- Wszystkie kontenery stagingu używają journald z retencją maks. 7 dni i limitem
+  miejsca. Nginx zapisuje tylko UTC/metodę/status/czas; canary audytuje także
+  proxy error log i potwierdza brak Authorization, Idempotency-Key, body, K oraz
+  wykładników. APM nie jest włączone.
 - Wyłączenie uwierzytelniania nie jest opcją produkcyjną. Nie używać sztucznych
   heartbeatów do „naprawienia” zielonego statusu usług.
 

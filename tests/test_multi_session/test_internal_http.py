@@ -115,3 +115,15 @@ def test_secret_file(tmp_path):
     with pytest.raises(ValueError) as error:
         load_token('alice',str(path))
     assert 'do-not-leak' not in str(error.value)
+
+
+def test_client_replaces_token_without_changing_instance(http):
+    client, connection = http
+    instance = client.instance_id
+    client.replace_token('B' * 43)
+    connection.response = Response({'ok': True})
+    client.request('GET', '/internal/v1/dh/sessions', None)
+    assert connection.sent[3]['Authorization'] == 'Bearer ' + 'B' * 43
+    assert client.instance_id == instance
+    with pytest.raises(ValueError):
+        client.replace_token('short')

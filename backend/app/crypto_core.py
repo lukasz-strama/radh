@@ -331,6 +331,12 @@ class CryptoCore:
             ctypes.c_uint32(modulus),
             ctypes.byref(message),
         )
+        if raw_status == CryptoCoreStatus.INVALID_EXPONENT:
+            raise CryptoCoreCallError(
+                int(CryptoCoreStatus.INVALID_EXPONENT),
+                "INVALID_EXPONENT",
+                "Wykładnik prywatny musi być większy od 0.",
+            )
         if raw_status == CryptoCoreStatus.INVALID_MESSAGE:
             raise CryptoCoreCallError(
                 int(CryptoCoreStatus.INVALID_MESSAGE),

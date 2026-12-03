@@ -1,0 +1,46 @@
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 15s
+
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'radh_tls_certificate_expiry_timestamp_seconds'
+        values: '1209659+0x8'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: RadhTlsExpiresSoon
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: web
+            exp_annotations:
+              summary: Certyfikat stagingu wygaśnie w ciągu 14 dni.
+
+  - interval: 15s
+    input_series:
+      - series: 'radh_http_requests_total{method="POST",status="5xx",surface="health"}'
+        values: '0 0 1 1 1'
+      - series: 'radh_node_online{role="alice"}'
+        values: '0+0x8'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: RadhHttp5xx
+        exp_alerts:
+          - exp_labels:
+              method: POST
+              status: 5xx
+              surface: health
+              severity: critical
+              service: backend
+            exp_annotations:
+              summary: Backend RADH zwrócił odpowiedź 5xx.
+      - eval_time: 1m
+        alertname: RadhRoleUnavailable
+        exp_alerts:
+          - exp_labels:
+              role: alice
+              severity: critical
+            exp_annotations:
+              summary: Dzierżawa jednej z ról RADH wygasła.
