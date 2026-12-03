@@ -14,6 +14,7 @@ from starlette.responses import JSONResponse
 
 from .coordinator import Coordinator, ROLES, digest
 from .coordinator_limits import CoordinatorError, CryptoAdmission, RateLimiter, Settings, reject
+from .metrics import RequestMetrics
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +79,7 @@ class Runtime:
         self.coordinator = Coordinator(self.settings, **clock_args)
         self.limiter = RateLimiter(self.settings, **clock_args)
         self.crypto = CryptoAdmission(self.settings)
+        self.metrics = RequestMetrics()
         self.role_hashes = role_credentials() if role_hashes is None else role_hashes
         self.origins = frozenset(os.environ.get(
             "RADH_ALLOWED_ORIGINS",
@@ -180,6 +182,10 @@ class CoordinatorMiddleware:
             return await self.app(scope, receive, send)
         state = self.app_state() if callable(self.app_state) else self.app_state
         rt = state.runtime
+        method = scope.get("method", "OTHER")
+
+        def observe(status):
+            rt.metrics.observe(method, path, status)
         # Tryb zgodności obejmuje historyczne demo i routery sesji/obecności v1.
         if rt.legacy_api_enabled and (path in LEGACY_V1_PATHS or path.startswith(LEGACY_V1_PREFIXES)):
             return await self.app(scope, receive, send)
@@ -211,6 +217,7 @@ class CoordinatorMiddleware:
             if data and headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
                 reject(415, "UNSUPPORTED_MEDIA_TYPE")
         except CoordinatorError as error:
+            observe(error.status)
             response = JSONResponse(
                 {"error": {"code": error.code, "message": error.message}},
                 status_code=error.status, headers={**error.headers, **response_headers},
@@ -244,18 +251,21 @@ class CoordinatorMiddleware:
             await self.app(scope, replay, bounded_send)
         except Exception:
             logger.error("Unhandled coordinator request error")
+            observe(500)
             response = JSONResponse(
                 {"error": {"code": "INTERNAL_ERROR", "message": "Nieoczekiwany błąd serwera."}},
                 status_code=500, headers=response_headers,
             )
             return await response(scope, receive, send)
         if oversized:
+            observe(503)
             response = JSONResponse(
                 {"error": {"code": "SERVICE_UNAVAILABLE", "message": "Odpowiedź przekracza limit."}},
                 status_code=503, headers={**response_headers, "Retry-After": "5"},
             )
             return await response(scope, receive, send)
         if start is not None:
+            observe(start["status"])
             replaced = {key.lower().encode() for key in response_headers}
             start["headers"] = [(k, v) for k, v in start["headers"] if k.lower() not in replaced]
             start["headers"].extend((k.lower().encode(), v.encode()) for k, v in response_headers.items())

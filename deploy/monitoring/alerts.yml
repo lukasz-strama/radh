@@ -1,0 +1,76 @@
+groups:
+  - name: radh-availability
+    rules:
+      - alert: RadhBackendUnavailable
+        expr: up{job="radh-backend"} == 0
+        for: 30s
+        labels: {severity: critical, service: backend}
+        annotations:
+          summary: Backend RADH jest niedostępny dla Prometheusa.
+      - alert: RadhRoleUnavailable
+        expr: radh_node_online == 0
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: Dzierżawa jednej z ról RADH wygasła.
+      - alert: RadhContainerUnavailable
+        expr: radh_container_running == 0 or radh_container_healthy == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: Kontener RADH nie działa albo nie przechodzi healthchecku.
+      - alert: RadhMonitoringTargetDown
+        expr: up{job=~"radh-ops|prometheus|alertmanager"} == 0
+        for: 2m
+        labels: {severity: critical, service: monitoring}
+        annotations:
+          summary: Cel wewnętrznego monitoringu jest niedostępny.
+      - alert: RadhHttp5xx
+        expr: increase(radh_http_requests_total{status="5xx"}[2m]) > 0
+        labels: {severity: critical, service: backend}
+        annotations:
+          summary: Backend RADH zwrócił odpowiedź 5xx.
+
+  - name: radh-resources
+    rules:
+      - alert: RadhHostCpuHigh
+        expr: 1 - sum without(mode) (rate(radh_host_cpu_seconds_total{mode="idle"}[5m])) / sum without(mode) (rate(radh_host_cpu_seconds_total[5m])) > 0.85
+        for: 10m
+        labels: {severity: warning, service: host}
+        annotations:
+          summary: Średnie użycie CPU hosta przekracza 85%.
+      - alert: RadhHostMemoryHigh
+        expr: radh_host_memory_bytes{kind="available"} / radh_host_memory_bytes{kind="total"} < 0.15
+        for: 5m
+        labels: {severity: warning, service: host}
+        annotations:
+          summary: Dostępna pamięć hosta spadła poniżej 15%.
+      - alert: RadhContainerMemoryHigh
+        expr: radh_container_memory_bytes{kind="usage"} / radh_container_memory_bytes{kind="limit"} > 0.85
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: Kontener zużywa ponad 85% przydzielonej pamięci.
+      - alert: RadhContainerCpuHigh
+        expr: radh_container_cpu_ratio / radh_container_cpu_limit_cores > 0.85
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: Kontener długo zużywa ponad 85% jednego rdzenia CPU.
+      - alert: RadhLogFilesystemLow
+        expr: radh_log_filesystem_bytes{kind="available"} / radh_log_filesystem_bytes{kind="total"} < 0.15
+        for: 5m
+        labels: {severity: critical, service: host}
+        annotations:
+          summary: Miejsce systemu plików logów spadło poniżej 15%.
+      - alert: RadhOpsMetricsStale
+        expr: time() - radh_ops_metrics_generated_timestamp_seconds > 60
+        for: 2m
+        labels: {severity: critical, service: monitoring}
+        annotations:
+          summary: Hostowy snapshot metryk nie jest odświeżany.
+      - alert: RadhTlsExpiresSoon
+        expr: radh_tls_certificate_expiry_timestamp_seconds - time() < 1209600
+        labels: {severity: critical, service: web}
+        annotations:
+          summary: Certyfikat stagingu wygaśnie w ciągu 14 dni.

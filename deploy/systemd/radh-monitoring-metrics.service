@@ -1,0 +1,28 @@
+[Unit]
+Description=RADH staging safe host metrics snapshot
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+Environment=RADH_REPOSITORY=/opt/radh
+ExecStart=/usr/bin/python3 ${RADH_REPOSITORY}/deploy/collect_ops_metrics.py --repository ${RADH_REPOSITORY} --output /var/lib/radh-monitoring/metrics.prom
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=true
+MemoryDenyWriteExecute=true
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/radh-monitoring
+
+[Install]
+WantedBy=multi-user.target

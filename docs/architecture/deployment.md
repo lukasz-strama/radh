@@ -11,6 +11,10 @@ dedykowanej VM w sieci prywatnej. Instrukcja zawiera konfigurację firewalla
 przed DNAT, lokalne CA, odnowienie oraz zbieranie dowodów G11 i G12.
 [Instrukcja stagingu](staging.md)
 
+Nakładka #124 dodaje prywatny monitoring, alarmy i siedmiodniową retencję
+bez publikowania paneli ani montowania `docker.sock` do kontenera.
+[Runbook monitoringu](../operations/monitoring.md)
+
 ## Skład i granice zaufania
 
 ```mermaid
@@ -127,8 +131,9 @@ odbioru runtime, nie są dowiedzione samą konfiguracją.
 Aktualizacja: zbudować obrazy z jednego SHA, wykonać smoke i kontrolowanie
 odtworzyć komplet. Zachować tagi poprzednich runtime/web do rollbacku całego
 zestawu; sesje nie przeżywają wdrożenia. Jeden backend z pamięcią oznacza brak
-skalowania poziomego, HA i trwałości. Monitoring/alerty, TLS/domena, digesty/SBOM,
-skany CVE i poufny kanał zgłoszeń nadal wymagają release gate. Edukacyjne RSA/DH
+skalowania poziomego, HA i trwałości. Monitoring/alerty #124 mają konfigurację,
+ale nadal wymagają odbioru na VM; digesty/SBOM, skany CVE i poufny kanał zgłoszeń
+pozostają w release gate. Edukacyjne RSA/DH
 32-bitowe nie chronią prawdziwych danych.
 
 ## Ograniczenia i historia
@@ -182,20 +187,16 @@ To górne limity, nie rezerwacje, suma może przewyższać 2 vCPU — wymagany p
 sprawiedliwości pod obciążeniem. Limity backendu sesji/żądania z multi-session
 są konieczne niezależnie od cgroups. Kernel OOM może zabić proces i utracić sesje.
 
-- Monitorować: 5xx/429, p95 latency, CPU/RSS/PID, liczbę sesji i węzłów,
-  rozmiar cache/tombstone, wygaśnięcia, brak heartbeat >10 s, restarty/OOM,
-  ważność TLS i miejsce na logi. Metryki bez etykiet session_id/token/IP.
-- Docelowy prywatny `/internal/metrics` (osobne PBI operacyjne) lub mały hostowy
-  collector; brak Prometheusa nie może oznaczać braku alarmów. Do bety wystarczy
-  chroniony monitoring hosta i syntetyczne sondy. W #73 nie dodano endpointu metrics.
-- Alarmy początkowe: >1% 5xx przez 5 min, p95>2 s przez 5 min, RSS>80% limitu
-  przez 5 min, rola offline>30 s, dysk>80%, certyfikat<14 dni. Dostosować po pomiarze.
-- Logi strukturalne: UTC, request_id wygenerowany/zwalidowany przez serwer,
-  kod operacji/status/latency, pseudonim sesji z okresowo rotowanym kluczem;
-  bez Authorization, Idempotency-Key, body, query, K i wykładników. Retencja
-  docelowo 7 dni, dostęp operatora, kasowanie. Nginx access log w Compose nie
-  zapisuje URI ani adresów IP; błędy proxy mogą zawierać kontekst żądania — przed
-  publikacją przetestować redakcję również error logów i APM.
+- #124 dostarcza prywatny `/internal/health/metrics`, hostowy kolektor i
+  Prometheus/Alertmanager. Etykiety są ograniczone do klas trasy/statusu, stanów,
+  ról i zamkniętej listy usług; nie zawierają session_id, tokenów ani IP.
+- Alarmy obejmują 5xx, rolę/backend/kontener offline, CPU/RAM, miejsce na logi,
+  brak świeżego snapshotu i ważność TLS <14 dni. Progi i procedury odbioru są w
+  [runbooku #124](../operations/monitoring.md).
+- Wszystkie kontenery stagingu używają journald z retencją maks. 7 dni i limitem
+  miejsca. Nginx zapisuje tylko UTC/metodę/status/czas; canary audytuje także
+  proxy error log i potwierdza brak Authorization, Idempotency-Key, body, K oraz
+  wykładników. APM nie jest włączone.
 - Wyłączenie uwierzytelniania nie jest opcją produkcyjną. Nie używać sztucznych
   heartbeatów do „naprawienia” zielonego statusu usług.
 
