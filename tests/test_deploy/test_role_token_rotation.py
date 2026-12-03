@@ -2,6 +2,7 @@
 
 import os
 import stat
+from types import SimpleNamespace
 
 import pytest
 
@@ -42,7 +43,9 @@ def secrets_dir(tmp_path, monkeypatch):
             finally:
                 path.chmod(0o400)
 
-    monkeypatch.setattr(rotation.os, "open", open_as_operator)
+    # Podmień referencję w module rotacji, aby pytest i biblioteka standardowa
+    # nadal korzystały z prawdziwych operacji systemowych.
+    monkeypatch.setattr(rotation, "os", SimpleNamespace(**(vars(os) | {"open": open_as_operator})))
     return directory
 
 
@@ -120,6 +123,7 @@ def test_open_closes_descriptor_when_fstat_fails(secrets_dir, monkeypatch):
         raise OSError("błąd testowy")
 
     monkeypatch.setattr(rotation.os, "fstat", fail_fstat)
+    assert os.fstat is original_fstat
     with pytest.raises(rotation.RotationError, match="otworzyć"):
         rotation._open_secure(secrets_dir / "alice")
     assert len(descriptors) == 1
