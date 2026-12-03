@@ -1,5 +1,11 @@
 # Model zagrożeń RADH — STRIDE
 
+**Stan odbioru v1.0.0:** GO — STAGING, NO-GO — PUBLIC. Lokalny zestaw ma
+71 wpisów HIGH i 0 CRITICAL w skanie czterech wdrożonych obrazów.
+[Triage G20](../qa/evidence/sprint7/cve-triage.md) opisuje 22 CVE i redukcję
+ryzyka w obecnej konfiguracji. Akceptację tego ryzyka wyłącznie dla stagingu
+PO przekazał TL poza GitHubem; zmiana ekspozycji wymaga ponownej oceny.
+
 Data bazowa: 2026-11-17. Aktualizacje #123 i #124: 2026-12-03. Zakres: aplikacja WWW,
 Python/ctypes/C, procesy DH, kontenery, przyszła wielosesyjność i kanał zgłoszeń.
 Dokument jest oceną projektową; nie wynikiem pentestu. Nie wykonywano ataków

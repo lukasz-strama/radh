@@ -1,0 +1,27 @@
+name: Wydanie akademickie
+
+on:
+  push:
+    tags: [v1.0.0]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Opublikuj wydanie
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pobierz zweryfikowany tag
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Sprawdź zgodność z main
+        run: |
+          git fetch origin main
+          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+          test "$(node -p 'require("./frontend/package.json").version')" = 1.0.0
+      - name: Opublikuj GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create v1.0.0 --verify-tag --title 'RADH v1.0.0' --notes-file RELEASE_NOTES.md --latest

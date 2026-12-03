@@ -1,5 +1,9 @@
 # RADH - RSA & Diffie-Hellman Demonstrator
 
+**Wydanie akademickie v1.0.0.** Lokalny staging: **GO — STAGING**.
+Publiczna usługa: **NO-GO — PUBLIC**.
+[Release Gates](docs/qa/final-release-gates.md) · [DoD](docs/qa/final-definition-of-done.md) · [Changelog](CHANGELOG.md).
+
 **RADH** to demonstrator kryptosystemu RSA oraz wymiany kluczy Diffiego–Hellmana, realizowany w ramach przedmiotu *Podstawy kryptografii i kodowania*.
 
 Runbook stagingowego monitoringu, alarmów i bezpiecznych logów:
@@ -20,8 +24,11 @@ Konwencje językowe, zasady branchowania, commitowania i tworzenia Pull Request�
 - [`frontend/`](frontend/) – interfejs React + TypeScript + Vite.
 - [`nodes/`](nodes/README.md) – procesy Alice, Bob i Mallory, klasyczny DH oraz uwierzytelniony DH w API v2.
 
-Obecnie można zaszyfrować pojedynczą liczbę za pomocą edukacyjnego RSA.
+RSA obsługuje edukacyjne szyfrowanie i deszyfrowanie liczb oraz tekstu.
 Formularz wysyła dane do backendu, który wykonuje obliczenia w bibliotece C.
+Klasyczny DH demonstruje wymianę normalną i MITM. Scenariusz uwierzytelniony
+pokazuje podpisy i odrzucenie rzeczywistej podmiany wartości publicznych.
+32-bitowe parametry i textbook RSA nie służą do ochrony prawdziwych danych.
 Scenariusz `authenticated` w API DH v2 wiąże wymianę z podpisanym transkryptem.
 Szczegóły integracji opisuje [kontrakt uwierzytelnionego DH](backend/AUTHENTICATED_DH.md).
 

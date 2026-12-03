@@ -1,6 +1,6 @@
 # Release gate — RADH Public Beta
 
-**Status na 2026-12-03: NO-GO — PUBLIC.** Lokalny staging działa pod zaufanym
+**Status na 2026-12-03: GO — STAGING, NO-GO — PUBLIC.** Lokalny staging działa pod zaufanym
 HTTPS i pozostaje środowiskiem odbiorowym. Bieżące wyniki techniczne, otwarte
 podpróby, decyzję stagingową i stan niezależnego review opisuje
 [macierz Sprintu 7](../qa/final-release-gates.md).
@@ -84,10 +84,13 @@ zapisać w kontrakcie i ponowić próby, nie wyłączać asercji.
 6. Post-mortem z przyczyną, działaniami i właścicielami do 5 dni roboczych.
    Operator i PO ustalają obowiązki dotyczące ewentualnych danych osobowych.
 
-Poufny kanał: operator może włączyć prywatne zgłaszanie podatności na GitHubie
-lub opublikować dedykowaną skrzynkę; **dopóki nie ma sprawdzonego kanału, G24
-pozostaje otwarte**. Zwykłe publiczne issue nie jest kanałem dla tokenów, danych
-użytkowników i szczegółów niezałatanej podatności. Pierwsza beta nie potrzebuje
+Poufny kanał: GitHub Private Vulnerability Reporting jest włączony i opisany
+w [SECURITY.md](../../SECURITY.md). Akceptację G24 PO dla stagingu przekazał TL
+poza GitHubem. Nie ma dowodu próbnego zgłoszenia ani potwierdzonego odbioru;
+to jawne odstępstwo, które należy zamknąć przed publiczną publikacją.
+Zwykłe publiczne issue nie jest kanałem dla tokenów, danych użytkowników
+i szczegółów niezałatanej podatności.
+Pierwsza beta nie potrzebuje
 własnego systemu ticketowego. Jeśli powstanie, T06/D06/I06 wymagają osobnego
 projektu: brak załączników/fetch URL, limity, escaping, moderacja i retencja.
 
