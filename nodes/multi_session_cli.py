@@ -29,6 +29,15 @@ def main() -> int:
     previous = {}
     for sig in (signal.SIGINT, signal.SIGTERM):
         previous[sig] = signal.signal(sig, lambda *_: transport.stop.set())
+    if hasattr(signal, 'SIGHUP'):
+        def reload_token(*_):
+            try:
+                client.replace_token(load_token(args.role, path))
+            except (OSError, ValueError):
+                print('Role credential reload rejected; previous token remains active', file=sys.stderr)
+            else:
+                print('Role credential reloaded', file=sys.stderr)
+        previous[signal.SIGHUP] = signal.signal(signal.SIGHUP, reload_token)
     try:
         transport.run()
     except Exception:

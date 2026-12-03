@@ -59,6 +59,7 @@ class Settings:
     read_ip_rate_per_minute: int = 240
     internal_rate_per_minute: int = 3000
     internal_rate_burst: int = 128
+    role_token_grace_seconds: int = 60
     max_rate_buckets: int = 4096
     rate_bucket_ttl_seconds: int = 600
 
@@ -73,6 +74,7 @@ class Settings:
             "max_request_bytes": 4096, "max_response_bytes": 131072,
             "session_max_age_seconds": 600,
             "parameter_generation_max_attempts": 4096,
+            "role_token_grace_seconds": 60,
         }
         if any(getattr(self, key) > limit for key, limit in caps.items()):
             raise ValueError("Konfiguracja przekracza ograniczenia kontraktu.")

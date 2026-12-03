@@ -114,6 +114,21 @@ Wymagany symbol C i statusy opisuje
 deszyfrowanie zwraca `503`; obecne szyfrowanie liczbowe działa bez zmian.
 Textbook RSA jest pozbawione paddingu, 32-bitowe i służy wyłącznie do edukacji.
 
+Kontrakt błędów deszyfrowania:
+
+| Warunek | HTTP | `error.code` | `error.message` |
+| --- | ---: | --- | --- |
+| `private_exponent == 0` | 422 | `INVALID_EXPONENT` | `Wykładnik prywatny musi być większy od 0.` |
+| `modulus < 2` (liczbowy) | 422 | `INVALID_MODULUS` | `Moduł musi być co najmniej równy 2.` |
+| `modulus <= 255` (tekstowy) | 422 | `TEXT_MODULUS_TOO_SMALL` | `Moduł RSA dla tekstu musi być większy od 255.` |
+| szyfrogram `>= modulus` | 422 | `CIPHERTEXT_OUT_OF_RANGE` | `Szyfrogram musi być mniejszy od modułu.` |
+| wynik tekstowy poza zakresem bajtu | 422 | `DECRYPTED_BYTE_OUT_OF_RANGE` | `Odszyfrowana wartość nie jest bajtem.` |
+| wynik nie jest poprawnym UTF-8 | 422 | `INVALID_UTF8` | `Odszyfrowane bajty nie tworzą poprawnego UTF-8.` |
+
+Pola są wymagane i mają ścisły typ `uint32`; błąd schematu zwraca
+`422 INVALID_REQUEST`. Pełna macierz tras, statusów i modeli znajduje się w
+[kontrakcie architektury](../docs/architecture/multi-session.md#6-schematy-i-wspólne-zasady-api-docelowego).
+
 ## Losowanie parametrów RSA i DH (#96)
 
 Backend udostępnia dwie trasy bez body żądania:

@@ -117,11 +117,16 @@ class Stack:
         self.allow_diagnostics = allow_diagnostics
         self.tokens = {role: secrets.token_urlsafe(32) for role in ROLES}
         self.token_files = {}
+        self.previous_token_files = {}
         for role, token in self.tokens.items():
             path = tmp_path / f"{role}.token"
             path.write_text(token + "\n", encoding="ascii")
             path.chmod(0o600)
             self.token_files[role] = path
+            previous = tmp_path / f"{role}.previous"
+            previous.write_bytes(b"")
+            previous.chmod(0o600)
+            self.previous_token_files[role] = previous
         self.port = port or free_port()
         self.url = f"http://127.0.0.1:{self.port}"
         self.backend: subprocess.Popen | None = None
@@ -139,6 +144,9 @@ class Stack:
         env["PYTHONPATH"] = os.pathsep.join([str(ROOT), str(BACKEND_DIR)])
         for role, path in self.token_files.items():
             env[f"RADH_{role.upper()}_TOKEN_FILE"] = str(path)
+            env[f"RADH_{role.upper()}_PREVIOUS_TOKEN_FILE"] = str(
+                self.previous_token_files[role]
+            )
         env.update(self.env_overrides)
         return env
 

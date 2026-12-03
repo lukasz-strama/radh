@@ -7,7 +7,7 @@ import pytest
 from deploy import init_secrets
 
 
-def test_label_only_three_files_with_shared_context(tmp_path, monkeypatch):
+def test_label_only_role_secret_files_with_shared_context(tmp_path, monkeypatch):
     marker = tmp_path / 'selinux-enforce'
     marker.touch()
     monkeypatch.setattr(init_secrets, 'SELINUX_ENFORCE', marker)
@@ -17,7 +17,9 @@ def test_label_only_three_files_with_shared_context(tmp_path, monkeypatch):
     init_secrets.label_secrets(directory)
     assert calls == [([
         'chcon', '--type=container_file_t', '--range=s0', '--',
-        str(directory / 'alice'), str(directory / 'bob'), str(directory / 'mallory'),
+        str(directory / 'alice'), str(directory / 'alice.previous'),
+        str(directory / 'bob'), str(directory / 'bob.previous'),
+        str(directory / 'mallory'), str(directory / 'mallory.previous'),
     ], {'check': True, 'capture_output': True})]
     assert not directory.exists()
 
