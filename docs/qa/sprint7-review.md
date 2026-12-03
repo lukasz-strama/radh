@@ -25,7 +25,7 @@
 | G21 | 20 sesji/15 min, 32/5 min, p95 <2 s, zero naruszeń/OOM/restartów | PENDING INDEPENDENT REVIEW |
 | G22 | 1000 create/delete, cleanup po TTL, RSS poniżej 80% limitu | PENDING INDEPENDENT REVIEW |
 | G23 | Pełny rollback A → B → A, sesja, dane, sekrety i archiwum | PENDING INDEPENDENT REVIEW |
-| G24 | Poufny kanał z właścicielem i potwierdzonym odbiorem | FAIL |
+| G24 | Poufny kanał z właścicielem i potwierdzonym odbiorem | PENDING INDEPENDENT REVIEW |
 | G25 | Ostrzeżenia 32-bitowe, zasady bety, retencja i akceptacja PO | PENDING INDEPENDENT REVIEW |
 
 ## Porównanie ze Sprintem 5

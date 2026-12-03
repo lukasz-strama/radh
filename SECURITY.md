@@ -7,13 +7,11 @@ Zwykłe błędy interfejsu i sugestie można zgłaszać w GitHub Issues.
 Szczegóły podatności, poświadczenia i dane z testów zachowaj poza publicznymi
 zgłoszeniami, komentarzami i pull requestami.
 
-Zespół planuje przyjmować podatności przez GitHub Private Vulnerability
-Reporting. Po włączeniu tej funkcji formularz udostępni zakładka Security
-repozytorium. Do czasu potwierdzenia, że formularz jest dostępny i zgłoszenie
-odebrała osoba wyznaczona przez zespół, wstrzymaj publikowanie szczegółów.
-[Zakładka Security](https://github.com/lukasz-strama/radh/security)
+Poufne zgłoszenia przyjmuje [GitHub Private Vulnerability Reporting](https://github.com/lukasz-strama/radh/security/advisories/new).
+Szczegóły podatności przekazuj wyłącznie przez ten formularz. Nie używaj
+publicznych GitHub Issues do zgłaszania niezałatanych podatności.
 
-Wyznaczenie odbiorcy i zastępcy oraz potwierdzenie próbnego zgłoszenia są
+Wyznaczenie odbiorcy i zastępcy oraz potwierdzenie odbioru próbnego zgłoszenia są
 częścią [zadania #130](https://github.com/lukasz-strama/radh/issues/130).
 Aktualny status podaje [raport końcowy G24](docs/qa/final-release-gates.md).
 

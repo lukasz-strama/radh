@@ -38,7 +38,7 @@ Kryteria i wartości progowe pochodzą z [release gate](../security/release-gate
 | G21 | 20 sesji/15 min, 32/5 min, p95 <2 s, zero naruszeń/OOM/restartów | PENDING INDEPENDENT REVIEW | 20 sesji przez 900 s i 32 przez 300 s po rozgrzewce, 5 IP bez zmiany XFF, peak running 20/32. p95 53,042 / 57,307 ms. 0 naruszeń izolacji, OOM, zmian PID/restartów i 5xx. Trzeci create z jednego IP dostał 429. Pomiar docelowego VPS odroczony. [Wykres](evidence/sprint7/load.png) | 67079d8 | VM | 2026-12-03 | Oczekuje na QA |
 | G22 | 1000 create/delete, cleanup po TTL, RSS poniżej 80% limitu | PENDING INDEPENDENT REVIEW | 1000 cykli po rozgrzewce w 4,3 s, wzrost RSS 432 KiB. Maksimum VM 1096,352 MiB, backend 57,074 MiB przy limicie 512 MiB. Po obciążeniu wszystkie liczniki sesji wróciły do 0. Osobna próba domyślnego TTL na stagingu potwierdziła wygasłe rekordy bez K oraz zero created/running. RSS po próbie 56 352 KiB. [CSV](evidence/sprint7/load-memory.csv) | 67079d8 | Fedora, VM | 2026-12-03 | Oczekuje na QA |
 | G23 | Pełny rollback A → B → A, sesja, dane, sekrety i archiwum | PENDING INDEPENDENT REVIEW | Pełny audyt i smoke trzech etapów, nowe epoch, dokładne image ID A po rollbacku, zachowane sekrety/TLS/firewall/Prometheus. Eksport/import czterech obrazów ze sprawdzeniem SHA-256. Firefox potwierdził utratę i odzyskanie pracy. [Zestawy](evidence/sprint7/cve-and-images.txt), [UI](evidence/sprint7/ui.txt) | 67079d8, B: 191607f | VM, Firefox | 2026-12-03 | Oczekuje na QA |
-| G24 | Poufny kanał z właścicielem i potwierdzonym odbiorem | FAIL | API repozytorium zwróciło `enabled: false` dla Private Vulnerability Reporting. Brak zaakceptowanego alternatywnego adresu i odbioru zgłoszenia. Przygotowano [SECURITY.md](../../SECURITY.md). [#130](https://github.com/lukasz-strama/radh/issues/130) | 67079d8 | GitHub | 2026-12-03 | Oczekuje na PO i operatora |
+| G24 | Poufny kanał z właścicielem i potwierdzonym odbiorem | PENDING INDEPENDENT REVIEW | API repozytorium potwierdziło `enabled: true` dla Private Vulnerability Reporting; [SECURITY.md](../../SECURITY.md) zawiera bezpośredni adres formularza. Brakuje dowodu odbioru próbnego zgłoszenia przez wskazanego właściciela i zastępcę. [Dowód](evidence/sprint7/private-reporting.txt), [#130](https://github.com/lukasz-strama/radh/issues/130) | 087285d | GitHub | 2026-12-03 | Oczekuje na PO i QA |
 | G25 | Ostrzeżenia 32-bitowe, zasady bety, retencja i akceptacja PO | PENDING INDEPENDENT REVIEW | [Ostrzeżenie w Firefox na stagingu](evidence/sprint7/ui-warning.png), zasady prywatności widoczne w UI, 7 dni w konfiguracji i w testach. [Plan produktu](../product/public-beta-plan.md) | 67079d8 | VM, CI | 2026-12-03 | Oczekuje na PO |
 
 Wyłącznie publiczne części G11 (ekspozycja i firewall), G12 (domena, certyfikat
@@ -58,11 +58,11 @@ poufny kanał, niezależne review i akceptację PO.
 | --- | ---: |
 | Ocenione bramki | 25/25 |
 | PASS | 0 |
-| FAIL | 2 |
+| FAIL | 1 |
 | NOT RUN | 0 |
 | DEFERRED — PUBLIC jako całe bramki | 0 |
 | Odroczone publiczne podkryteria stagingowych G11/G12/G21/G22 | 4 |
-| PENDING INDEPENDENT REVIEW | 23 |
+| PENDING INDEPENDENT REVIEW | 24 |
 | DoD z dodatnim dowodem technicznym | 8/9 |
 
 Na VM zweryfikowano końcowy smoke HTTPS oraz dziewięć usług healthy na
