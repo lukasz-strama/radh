@@ -5,7 +5,7 @@ umask 077
 
 usage() {
   printf '%s\n' 'Użycie w checkout na VM: run-acceptance.sh ETAP ARGUMENTY' \
-    'all WERSJA_A WERSJA_B | preflight | deploy WERSJA [--setup-host]' \
+    'all WERSJA_A WERSJA_B [--resume] | preflight | deploy WERSJA [--setup-host|--resume]' \
     'prepare-b A B | rollback A B' \
     'rotation WERSJA | monitoring WERSJA [--faults] | scan WERSJA | collect'
 }
@@ -103,6 +103,11 @@ setup_host() {
 deploy() {
   local version=$1
   preflight
+  if [[ "${2:-}" == --resume ]]; then
+    "${release[@]}" verify "$version"
+    save_verification "$version" "$version-deploy"
+    return
+  fi
   if [[ "${2:-}" == --setup-host ]]; then
     confirm 'Zmiana konfiguracji systemd i journald na tej VM oraz uruchomienie kolektora.'
     setup_host
@@ -144,8 +149,8 @@ except (OpsError, OSError, KeyError, TypeError, ValueError):
     raise SystemExit("FAIL: nie można zweryfikować manifestu wydania A.") from None
 PY
   )
-  [[ "$revision" == "$original" ]] ||
-    die 'Przejdź do SHA wersji A w tym samym katalogu.'
+  git merge-base --is-ancestor "$revision" "$original" ||
+    die 'Checkout musi wskazywać SHA wersji A lub jego potomka.'
   branch="qa/120-rollback-$b"
   for file in backend/radh-staging-rollback-probe.txt frontend/public/radh-staging-rollback-probe.txt; do
     [[ ! -e "$file" ]] || die 'Znacznik próby już istnieje w checkout.'
@@ -322,7 +327,9 @@ all_stages() {
   confirm 'Pełny odbiór odtworzy staging, zakończy sesje, może skonfigurować journald i kolektor, zrotuje tokeny oraz sprawdzi kontrolowane alarmy.'
   approved=yes
   trap 'status=$?; trap - EXIT; set +e; (set -e; collect); exit "$status"' EXIT
-  if systemctl is-active --quiet radh-monitoring-metrics.timer &&
+  if [[ "${3:-}" == --resume ]]; then
+    log_stage deploy "$a" --resume
+  elif systemctl is-active --quiet radh-monitoring-metrics.timer &&
     cmp -s deploy/systemd/radh-monitoring-metrics.service /etc/systemd/system/radh-monitoring-metrics.service &&
     [[ $(stat -c '%u:%g:%a' /var/lib/radh-monitoring 2>/dev/null) == 0:10001:2750 ]]; then
     log_stage deploy "$a"
@@ -339,7 +346,7 @@ all_stages() {
 case "$stage" in
   preflight) as_root; preflight;;
   collect) as_root; collect;;
-  all) [[ $# == 2 ]] || { usage; exit 2; }; all_stages "$@";;
+  all) [[ $# == 2 || ( $# == 3 && $3 == --resume ) ]] || { usage; exit 2; }; all_stages "$@";;
   deploy|prepare-b|rollback|rotation|monitoring|scan) log_stage "$stage" "$@";;
   *) usage; exit 2;;
 esac

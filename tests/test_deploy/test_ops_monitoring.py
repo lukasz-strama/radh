@@ -8,7 +8,7 @@ import subprocess
 
 import pytest
 
-from deploy import alert_receiver, audit_logs, collect_ops_metrics as collector
+from deploy import alert_receiver, audit_logs, collect_ops_metrics as collector, verify_runtime
 
 
 def test_alert_receiver_drops_annotations_and_unapproved_labels():
@@ -44,6 +44,16 @@ def test_collector_reports_failed_tool_without_forwarding_stderr(tmp_path, monke
     monkeypatch.setattr(collector.subprocess, "run", fail)
     with pytest.raises(collector.CollectionError, match=r"^Docker stats zwrócił kod 9\.$"):
         collector._run(["docker", "stats"], tmp_path)
+
+
+def test_runtime_command_timeout_is_controlled(monkeypatch):
+    def blocked(args, *, timeout, **_kwargs):
+        assert timeout == 8
+        raise subprocess.TimeoutExpired(args, timeout)
+
+    monkeypatch.setattr(verify_runtime.subprocess, "run", blocked)
+    with pytest.raises(verify_runtime.OpsError, match="Odczyt API przekroczyło limit czasu"):
+        verify_runtime.command(["docker", "exec"], label="Odczyt API", timeout=8)
 
 
 def test_host_metrics_have_only_fixed_labels(tmp_path, monkeypatch):

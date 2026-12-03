@@ -7,17 +7,28 @@ from urllib.error import HTTPError
 from urllib.request import ProxyHandler, Request, build_opener
 
 from deploy.smoke import Client, NoRedirect, StagingHTTPSHandler
-from deploy.verify_runtime import OpsError
+from deploy.verify_runtime import OpsError, command
 
 JOBS = {"radh-backend", "radh-ops", "prometheus", "alertmanager"}
 SERIES = ("radh_http_requests_total", "radh_sessions", "radh_node_online",
           "radh_host_memory_bytes", "radh_container_running", "radh_tls_certificate_expiry_timestamp_seconds")
 
 
-def prom_api(compose, path, *, service="prometheus"):
+def monitor_container(compose, service):
+    ids = command(["docker", "ps", "-q", "--filter", f"label=com.docker.compose.project={compose.project}",
+                   "--filter", f"label=com.docker.compose.service={service}"],
+                  label=f"Kontener {service}", timeout=5).splitlines()
+    if len(ids) != 1:
+        raise OpsError(f"Nie znaleziono dokładnie jednego kontenera {service}.")
+    return ids[0]
+
+
+def prom_api(compose, path, *, service="prometheus", container=None, timeout=10):
     port = 9090 if service == "prometheus" else 9093
-    return json.loads(compose.run("exec", "-T", service, "wget", "-T", "4", "-qO-",
-                                  f"http://127.0.0.1:{port}{path}"))
+    container = container or monitor_container(compose, service)
+    return json.loads(command(["docker", "exec", container, "wget", "-T", "4", "-qO-",
+                               f"http://127.0.0.1:{port}{path}"],
+                              label=f"Odczyt API {service}", timeout=timeout))
 
 
 def wait_for(check, description, seconds=100):
@@ -28,7 +39,7 @@ def wait_for(check, description, seconds=100):
                 return
         except OpsError:
             pass
-        time.sleep(2)
+        time.sleep(max(0, min(2, deadline - time.monotonic())))
     raise OpsError(f"Przekroczono czas kontroli: {description}.")
 
 
@@ -44,21 +55,38 @@ def verify_monitoring(compose, address, ca_file):
     client.request("GET", "/api/v1/targets", expected=(404,))
 
     pending = "odpytywanie Prometheusa"
+    container = monitor_container(compose, "prometheus")
+    deadline = time.monotonic() + 100
+
+    def api(path):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise OpsError("Skończył się czas sprawdzania Prometheusa.")
+        return prom_api(compose, path, container=container, timeout=min(8, remaining))
 
     def targets_and_series():
         nonlocal pending
-        rows = prom_api(compose, "/api/v1/targets")["data"]["activeTargets"]
+        pending = "odczyt celów Prometheusa"
+        rows = api("/api/v1/targets")["data"]["activeTargets"]
         jobs = {row["labels"]["job"] for row in rows if row["health"] == "up"}
         if len(rows) != len(JOBS) or jobs != JOBS:
             absent = ", ".join(sorted(JOBS - jobs))
             pending = f"cele Prometheusa bez stanu up: {absent}" if absent else "nieoczekiwana liczba celów"
             return False
-        absent = [name for name in SERIES if not query(compose, name)]
+        pending = "odczyt serii Prometheusa"
+        expression = '{__name__=~"' + "|".join(SERIES) + '"}'
+        series = api("/api/v1/query?" + urlencode({"query": expression}))["data"]["result"]
+        absent = sorted(set(SERIES) - {item["metric"].get("__name__") for item in series})
         if absent:
             pending = "brak serii: " + ", ".join(absent)
             return False
-        pending = "snapshot kolektora starszy niż 60 sekund"
-        return bool(query(compose, "time() - radh_ops_metrics_generated_timestamp_seconds < 60"))
+        pending = "odczyt świeżości snapshotu"
+        result = api("/api/v1/query?" + urlencode({
+            "query": "time() - radh_ops_metrics_generated_timestamp_seconds < 60",
+        }))["data"]["result"]
+        if not result:
+            pending = "snapshot kolektora starszy niż 60 sekund lub nieodczytany"
+        return bool(result)
 
     print("Sprawdzam cele Prometheusa, serie i świeżość metryk (do 100 s).", flush=True)
     try:

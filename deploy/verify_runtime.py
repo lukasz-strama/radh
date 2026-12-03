@@ -33,9 +33,12 @@ class OpsError(Exception):
     """Komunikat bez surowych danych Dockera."""
 
 
-def command(args, *, label, env=None, show=False):
-    result = subprocess.run(args, cwd=ROOT, env=env, text=True,
-                            stdout=None if show else subprocess.PIPE, stderr=subprocess.PIPE)
+def command(args, *, label, env=None, show=False, timeout=None):
+    try:
+        result = subprocess.run(args, cwd=ROOT, env=env, text=True, timeout=timeout,
+                                stdout=None if show else subprocess.PIPE, stderr=subprocess.PIPE)
+    except subprocess.TimeoutExpired:
+        raise OpsError(f"{label} przekroczyło limit czasu.") from None
     if result.returncode:
         raise OpsError(f"{label} zakończyło się kodem {result.returncode}.")
     return result.stdout

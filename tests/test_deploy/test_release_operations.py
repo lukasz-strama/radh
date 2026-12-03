@@ -260,7 +260,7 @@ def test_rollback_requires_matched_receipt_before_compose_or_docker(tmp_path, mo
 
 
 def test_ops_uses_complete_local_pair_and_marks_good_after_smoke(tmp_path, monkeypatch):
-    manifest = {"images": {"web": {"id": DIGEST}, "runtime": {"id": "sha256:"+"b"*64}},
+    manifest = {"version": "rc-a", "images": {"web": {"id": DIGEST}, "runtime": {"id": "sha256:"+"b"*64}},
                 "services": release.service_images(False)}
     model = {"services": {}}
     manifest["compose_sha256"] = release.compose_fingerprint(model)
@@ -303,6 +303,21 @@ def test_ops_uses_complete_local_pair_and_marks_good_after_smoke(tmp_path, monke
     report = release.read_json(release.receipt_path("rc-a"))
     assert report["session_reset"] == report["smoke"] == "PASS"
     assert "private" not in repr(report)
+
+
+def test_verify_running_does_not_recreate_services(monkeypatch):
+    manifest, model, runtime_report = {}, {}, {"passed": True}
+    compose = SimpleNamespace(monitoring=True)
+    monkeypatch.setattr(release, "load_manifest", lambda *_args, **_kwargs: manifest)
+    monkeypatch.setattr(release, "stage_model", lambda *_args: (model, "192.168.56.20", False))
+    monkeypatch.setattr(release, "deployment_preflight", lambda *_args: None)
+    monkeypatch.setattr(release, "audit_release", lambda *_args: runtime_report)
+    monkeypatch.setattr(release, "Client", lambda *_args: object())
+    verified = []
+    monkeypatch.setattr(release, "save_verification", lambda *args: verified.append(args))
+    release.verify_running(compose, "rc-a", Path("ca.crt"))
+    assert len(verified) == 1
+    assert verified[0][-3:] == (runtime_report, False, "NOT RUN")
 
 
 def test_signed_smoke_retries_only_an_exchange_without_substitution(monkeypatch, capsys):

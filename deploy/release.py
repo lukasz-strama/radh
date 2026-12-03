@@ -302,6 +302,37 @@ def deployment_preflight(compose, manifest, model):
     check_images(manifest)
 
 
+def audit_release(compose, manifest, model):
+    ids = {service: manifest["images"][kind]["id"] for service, kind in manifest["services"].items()}
+    runtime = audit(compose, model, ids)
+    require(runtime["passed"], "Kontrola runtime nie przeszła.")
+    return runtime
+
+
+def save_verification(compose, manifest, model, client, address, ca_file, runtime, diagnostics, session_reset):
+    run_smoke(client, diagnostics)
+    if compose.monitoring:
+        verify_monitoring(compose, address, ca_file)
+        verify_existing_volume(compose, model)
+        require(manifest["monitoring_config"] == monitoring_integrity(True),
+                "Konfiguracja monitoringu zmieniła się podczas weryfikacji.")
+    version = manifest["version"]
+    write_json(receipt_path(version), {"manifest_sha256": digest(manifest), "checked_at": timestamp(),
+                                      "runtime": runtime, "smoke": "PASS", "diagnostics": diagnostics,
+                                      "session_reset": session_reset,
+                                      "monitoring": "PASS" if compose.monitoring else "NOT RUN"})
+    print(f"PASS staging używa zweryfikowanego zestawu {version}.")
+
+
+def verify_running(compose, version, ca_file):
+    manifest = load_manifest(version, monitoring=compose.monitoring)
+    model, address, diagnostics = stage_model(compose, version)
+    deployment_preflight(compose, manifest, model)
+    runtime = audit_release(compose, manifest, model)
+    client = Client("https://radh.test", ca_file, address)
+    save_verification(compose, manifest, model, client, address, ca_file, runtime, diagnostics, "NOT RUN")
+
+
 def deploy(compose, version, ca_file, *, rollback):
     manifest = load_manifest(version, monitoring=compose.monitoring, verified=rollback)
     model, address, diagnostics = stage_model(compose, version)
@@ -321,24 +352,13 @@ def deploy(compose, version, ca_file, *, rollback):
         with local_image_override(compose, manifest) as override:
             compose.run("up", "-d", "--no-build", "--pull", "never", "--force-recreate",
                         "--wait", "--wait-timeout", "90", show=True, override=override)
-        ids = {service: manifest["images"][kind]["id"] for service, kind in manifest["services"].items()}
-        runtime = audit(compose, model, ids)
-        require(runtime["passed"], "Kontrola runtime nie przeszła.")
+        runtime = audit_release(compose, manifest, model)
         if probe:
             require(backend_epoch(client) != old_epoch, "Epoka koordynatora nie uległa zmianie.")
             client.request("GET", probe[0], token=probe[1], expected=(404,), retry=False)
             print("PASS zmiana epoki i odrzucenie starego poświadczenia sesji.")
-        run_smoke(client, diagnostics)
-        if compose.monitoring:
-            verify_monitoring(compose, address, ca_file)
-            verify_existing_volume(compose, model)
-            require(manifest["monitoring_config"] == monitoring_integrity(True),
-                    "Konfiguracja monitoringu zmieniła się podczas wdrożenia.")
-        write_json(receipt_path(version), {"manifest_sha256": digest(manifest), "checked_at": timestamp(),
-                                          "runtime": runtime, "smoke": "PASS", "diagnostics": diagnostics,
-                                          "session_reset": "PASS" if probe else "NOT RUN",
-                                          "monitoring": "PASS" if compose.monitoring else "NOT RUN"})
-        print(f"PASS staging używa zweryfikowanego zestawu {version}.")
+        save_verification(compose, manifest, model, client, address, ca_file, runtime, diagnostics,
+                          "PASS" if probe else "NOT RUN")
     finally:
         if probe:
             try:
@@ -448,7 +468,7 @@ def main():
     parser.add_argument("--env-file", type=Path, default=Path(".env.staging"))
     parser.add_argument("--ca-file", type=Path)
     parser.add_argument("--monitoring", action="store_true")
-    parser.add_argument("action", choices=("build", "deploy", "rollback", "export", "import"))
+    parser.add_argument("action", choices=("build", "deploy", "verify", "rollback", "export", "import"))
     parser.add_argument("version")
     args = parser.parse_args()
     require(VERSION.fullmatch(args.version) and args.version not in ("local", "latest", "staging"),
@@ -465,9 +485,12 @@ def main():
         compose = Compose("staging", PROJECT, args.env_file.resolve(), args.version, monitoring=args.monitoring)
         if args.action == "build":
             build(compose, args.version)
-        elif args.action in ("deploy", "rollback"):
+        elif args.action in ("deploy", "verify", "rollback"):
             require(args.ca_file is not None, "Wymagany --ca-file z publicznym certyfikatem lokalnego CA.")
-            deploy(compose, args.version, args.ca_file, rollback=args.action == "rollback")
+            if args.action == "verify":
+                verify_running(compose, args.version, args.ca_file)
+            else:
+                deploy(compose, args.version, args.ca_file, rollback=args.action == "rollback")
         else:
             archive_images(args.version, importing=args.action == "import", monitoring=args.monitoring)
 
