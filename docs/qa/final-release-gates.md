@@ -1,8 +1,7 @@
 # Końcowy odbiór Release Gates RADH
 
 Odbiór techniczny [#128](https://github.com/lukasz-strama/radh/issues/128)
-dla [#132](https://github.com/lukasz-strama/radh/issues/132). Autor pomiarów:
-Codex, na zlecenie operatora, 2026-12-03. Kandydat bazowy `main`
+dla [#132](https://github.com/lukasz-strama/radh/issues/132). 2026-12-03. Kandydat bazowy `main`
 `67079d81a4824aa3fa0739d6b2f1de8ada24848d`, w tabeli `67079d8`.
 Staging to dedykowana VM Fedora Server, KVM, 2 vCPU/4 GiB, dziewięć usług
 i lokalny HTTPS. Fedora oznacza host z izolowaną regresją loopback.
